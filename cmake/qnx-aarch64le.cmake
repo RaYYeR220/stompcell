@@ -1,0 +1,23 @@
+# Cross-compile for QNX 8.0 on AArch64 (e.g. Raspberry Pi 5) with the SDP's qcc.
+# Source qnxsdp-env.sh first so QNX_HOST and QNX_TARGET are set.
+set(CMAKE_SYSTEM_NAME QNX)
+set(CMAKE_SYSTEM_VERSION 800)
+set(CMAKE_SYSTEM_PROCESSOR aarch64)
+set(SC_QNX_ARCH aarch64le)
+
+if(NOT DEFINED ENV{QNX_HOST} OR NOT DEFINED ENV{QNX_TARGET})
+  message(FATAL_ERROR "QNX_HOST/QNX_TARGET are not set: source qnxsdp-env.sh first")
+endif()
+set(QNX_HOST $ENV{QNX_HOST})
+set(QNX_TARGET $ENV{QNX_TARGET})
+
+set(CMAKE_C_COMPILER ${QNX_HOST}/usr/bin/qcc)
+set(CMAKE_C_COMPILER_TARGET gcc_ntoaarch64le)
+set(CMAKE_CXX_COMPILER ${QNX_HOST}/usr/bin/q++)
+set(CMAKE_CXX_COMPILER_TARGET gcc_ntoaarch64le_cxx)
+set(CMAKE_SYSROOT ${QNX_TARGET})
+set(CMAKE_FIND_ROOT_PATH ${QNX_TARGET} ${QNX_TARGET}/${SC_QNX_ARCH})
+set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+set(CMAKE_C_FLAGS_INIT "-D_QNX_SOURCE -mcpu=cortex-a76")
