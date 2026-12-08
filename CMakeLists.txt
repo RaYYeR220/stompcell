@@ -42,7 +42,9 @@ add_library(sc_dsp STATIC
   dsp/delay.c
   dsp/reverb.c
   dsp/safety.c
-  dsp/util.c)
+  dsp/util.c
+  core/fsm.c
+  core/conductor.c)
 target_include_directories(sc_dsp PUBLIC include)
 target_link_libraries(sc_dsp PUBLIC sc_nam_a2 sc_kissfft m)
 target_compile_options(sc_dsp PRIVATE ${SC_WARN})
@@ -60,4 +62,5 @@ if(SC_BUILD_TESTS)
   endfunction()
   sc_test(amp)
   sc_test(dsp)
+  sc_test(conductor tests/sim_cells.c)
 endif()
