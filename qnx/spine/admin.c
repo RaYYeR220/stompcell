@@ -23,7 +23,11 @@ static pthread_t g_thread;
 static volatile int g_stop;
 
 static int spawn_cell(int k) {
-  char *argv[] = {(char *)g_cfg.cell_path, (char *)sc_stage_name(k), "--assets", (char *)g_cfg.assets_dir, NULL};
+  char cpu[16], budget[24];
+  snprintf(cpu, sizeof(cpu), "%d", g_cfg.cpu);
+  snprintf(budget, sizeof(budget), "%llu", (unsigned long long)(g_cfg.budget_ns[k] / 1000));
+  char *argv[] = {(char *)g_cfg.cell_path, (char *)sc_stage_name(k), "--assets", (char *)g_cfg.assets_dir,
+                  "--cpu", cpu, "--budget-us", budget, NULL};
   pid_t pid;
   int rc = posix_spawn(&pid, g_cfg.cell_path, NULL, NULL, argv, environ);
   if (rc != 0) {

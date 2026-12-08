@@ -36,6 +36,7 @@
 
 #define SC_PRIO_SPINE 60
 #define SC_PRIO_CELL 50
+#define SC_PRIO_CELL_EXHAUSTED 8 /* sporadic low priority once a cell spent its budget */
 #define SC_PRIO_ADMIN 20
 
 /* cell -> spine */
@@ -82,6 +83,9 @@ typedef struct {
   _Atomic uint64_t last_ns;   /* the cell's own time for its last block */
   _Atomic uint64_t max_ns;
   _Atomic uint64_t kill_req;  /* control process asks the spine to SIGKILL this cell */
+  _Atomic uint64_t rtt_last_ns; /* spine's view: block handed over -> result back */
+  _Atomic uint64_t rtt_max_ns;
+  _Atomic uint32_t kills;     /* times the spine killed this cell as hung */
 } sc_shm_cell;
 
 typedef struct {
@@ -89,6 +93,8 @@ typedef struct {
   uint8_t res[SC_N_STAGES];    /* sc_result */
   uint8_t health[SC_N_STAGES]; /* sc_health */
   uint16_t spine_us;           /* spine time for this block, microseconds */
+  uint16_t wake_us;            /* how late the block started (pacing) */
+  uint16_t rtt_us[SC_N_STAGES]; /* hand-over to result, per cell (0 = not asked or no result) */
   float rms;                   /* output block RMS */
 } sc_trace_rec;
 

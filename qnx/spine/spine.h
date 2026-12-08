@@ -11,6 +11,7 @@ typedef struct {
   sc_rt rt;
   sc_health prev_health[SC_N_STAGES];
   float in_rms_last;
+  uint64_t wake_ns;
   FILE *trace_f;
 } sc_spine;
 

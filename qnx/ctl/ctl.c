@@ -69,7 +69,7 @@ static void render_cell(sbuf *b, int k) {
   sb_printf(b, "ok %llu\nlate %llu\ndead %llu\ngarbage %llu\nbenched %llu\nrecovered %llu\nkills %llu\n",
             (unsigned long long)f->n_ok, (unsigned long long)f->n_late, (unsigned long long)f->n_dead,
             (unsigned long long)f->n_garbage, (unsigned long long)f->n_benches,
-            (unsigned long long)f->n_recoveries, (unsigned long long)f->n_kills);
+            (unsigned long long)f->n_recoveries, (unsigned long long)atomic_load(&c->kills));
   sb_printf(b, "last_us %.1f\nmax_us %.1f\n", (double)atomic_load(&c->last_ns) / 1000.0,
             (double)atomic_load(&c->max_ns) / 1000.0);
 }
@@ -93,7 +93,7 @@ static void render_status(sbuf *b) {
               k ? "," : "", sc_stage_name(k), sc_health_name(f->health), atomic_load(&c->pid),
               atomic_load(&c->starts), (unsigned long long)f->n_ok, (unsigned long long)f->n_late,
               (unsigned long long)f->n_dead, (unsigned long long)f->n_garbage, (unsigned long long)f->n_benches,
-              (unsigned long long)f->n_recoveries, (unsigned long long)f->n_kills,
+              (unsigned long long)f->n_recoveries, (unsigned long long)atomic_load(&c->kills),
               (double)atomic_load(&c->last_ns) / 1000.0, (double)atomic_load(&c->max_ns) / 1000.0);
   }
   sb_printf(b, "],\"events\":[");

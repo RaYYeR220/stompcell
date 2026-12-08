@@ -25,9 +25,24 @@ static uint64_t now_ns(void) {
   return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
 }
 
-static void set_fifo(int prio) {
-  struct sched_param sp = {.sched_priority = prio};
-  pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp);
+/* Sporadic scheduling: the cell runs at SC_PRIO_CELL for at most budget_ns in
+ * every block period, then drops to SC_PRIO_CELL_EXHAUSTED until its budget is
+ * replenished. A cell that hangs cannot starve the cells after it, even on a
+ * shared core: the kernel enforces the budget, not our code. */
+static void set_sporadic(uint64_t budget_ns) {
+  struct sched_param sp;
+  memset(&sp, 0, sizeof(sp));
+  sp.sched_priority = SC_PRIO_CELL;
+  sp.sched_ss_low_priority = SC_PRIO_CELL_EXHAUSTED;
+  sp.sched_ss_max_repl = 8;
+  sp.sched_ss_repl_period.tv_sec = 0;
+  sp.sched_ss_repl_period.tv_nsec = (long)SC_PERIOD_NS;
+  sp.sched_ss_init_budget.tv_sec = 0;
+  sp.sched_ss_init_budget.tv_nsec = (long)budget_ns;
+  if (pthread_setschedparam(pthread_self(), SCHED_SPORADIC, &sp) != 0) {
+    struct sched_param fp = {.sched_priority = SC_PRIO_CELL};
+    pthread_setschedparam(pthread_self(), SCHED_FIFO, &fp);
+  }
 }
 
 int main(int argc, char **argv) {
@@ -36,14 +51,21 @@ int main(int argc, char **argv) {
     fprintf(stderr, "usage: stompcell-cell <stage> [--assets DIR]\n");
     return 2;
   }
-  for (int i = 2; i + 1 < argc; i++)
+  int cpu = -1;
+  long budget_us = 0;
+  for (int i = 2; i + 1 < argc; i++) {
     if (!strcmp(argv[i], "--assets")) assets = argv[++i];
+    else if (!strcmp(argv[i], "--cpu")) cpu = atoi(argv[++i]);
+    else if (!strcmp(argv[i], "--budget-us")) budget_us = atol(argv[++i]);
+  }
+  /* Sharing the spine's core turns every block hand-over into a direct
+   * context switch: no cross-core wake-up on the path. */
+  if (cpu >= 0) ThreadCtl(_NTO_TCTL_RUNMASK, (void *)(uintptr_t)(1u << cpu));
   const int kind = sc_stage_kind_from_name(argv[1]);
   if (kind < 0) {
     fprintf(stderr, "stompcell-cell: unknown stage '%s'\n", argv[1]);
     return 2;
   }
-  set_fifo(SC_PRIO_CELL);
   sc_denormals_off();
 
   sc_shm *shm = NULL;
@@ -52,8 +74,8 @@ int main(int argc, char **argv) {
     if (!shm) usleep(10000);
   }
   if (!shm) {
-    perror("stompcell-cell: shared memory");
-    return 1;
+    if (errno != ENOENT) perror("stompcell-cell: shared memory");
+    return 1; /* no spine (shutting down): nothing to do */
   }
   sc_shm_cell *me = &shm->cell[kind];
 
@@ -67,13 +89,18 @@ int main(int argc, char **argv) {
     return 1;
   }
 
+  /* Loading and prewarming happen at the default priority; only the block
+   * loop runs at the real-time priority. */
+  if (budget_us <= 0) budget_us = (long)(sc_stage_default_budget_ns(kind) / 1000);
+  set_sporadic((uint64_t)budget_us * 1000ull * 5 / 4); /* the stage budget plus a quarter */
+
   int coid = -1;
   for (int tries = 0; tries < 200 && coid < 0; tries++) {
     coid = name_open(SC_RT_NAME, 0);
     if (coid < 0) usleep(10000);
   }
   if (coid < 0) {
-    perror("stompcell-cell: name_open");
+    if (errno != ENOENT) perror("stompcell-cell: name_open");
     return 1;
   }
 
@@ -83,6 +110,7 @@ int main(int argc, char **argv) {
   for (;;) {
     if (MsgSend(coid, &msg, sizeof(msg), &cmd, sizeof(cmd)) == -1) {
       if (errno == EINTR) continue;
+      fprintf(stderr, "stompcell-cell %s: leaving: %s\n", argv[1], strerror(errno));
       return 0; /* the spine went away */
     }
     if (cmd.cmd == SC_CMD_EXIT) return 0;

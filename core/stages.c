@@ -27,7 +27,7 @@ struct sc_stage {
 };
 
 static const char *NAMES[SC_N_STAGES] = {"gate", "amp", "cab", "delay", "reverb"};
-static const uint64_t BUDGET_NS[SC_N_STAGES] = {60000, 450000, 200000, 60000, 160000};
+static const uint64_t BUDGET_NS[SC_N_STAGES] = {100000, 700000, 150000, 100000, 150000};
 
 const char *sc_stage_name(int kind) { return (kind >= 0 && kind < SC_N_STAGES) ? NAMES[kind] : "?"; }
 

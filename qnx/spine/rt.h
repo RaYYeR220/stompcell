@@ -24,6 +24,9 @@ typedef struct {
   int pid[SC_N_STAGES];
   int dead[SC_N_STAGES];
   uint64_t t0_ns;                  /* start of the current block, for event times */
+  uint64_t t_dispatch[SC_N_STAGES]; /* when the cell got its block */
+  uint64_t rtt_ns[SC_N_STAGES];     /* this block's round trip, 0 if none */
+  uint64_t kills[SC_N_STAGES];      /* hung cells actually killed */
 } sc_rt;
 
 int sc_rt_init(sc_rt *rt, sc_shm *shm, sc_conductor *cond);

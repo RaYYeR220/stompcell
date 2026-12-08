@@ -16,6 +16,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/neutrino.h>
+#include <sys/procmgr.h>
+#include <sys/syspage.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -81,6 +84,25 @@ static void apply_actions(sc_shm *shm, uint64_t p) {
   }
 }
 
+/* Keep the spine's core busy at the lowest priority, so it never halts: in a
+ * VM a halted vCPU wakes up late for the next block's timer. Any other thread
+ * preempts it, so it only uses time nobody else wants. Not needed on hardware. */
+static int g_keep_awake_cpu = -1;
+static void *keep_awake_main(void *arg) {
+  (void)arg;
+  if (g_keep_awake_cpu >= 0) ThreadCtl(_NTO_TCTL_RUNMASK, (void *)(uintptr_t)(1u << g_keep_awake_cpu));
+  struct sched_param sp = {.sched_priority = 1};
+  pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp);
+  for (;;) {
+#if defined(__x86_64__)
+    __builtin_ia32_pause();
+#elif defined(__aarch64__)
+    __asm__ volatile("yield");
+#endif
+  }
+  return NULL;
+}
+
 static void set_fifo(int prio) {
   struct sched_param sp = {.sched_priority = prio};
   pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp);
@@ -109,13 +131,20 @@ void sc_spine_record(sc_spine *s, uint64_t p, uint64_t t0, const sc_period_repor
     shm->fsm[k] = s->chain->conductor.fsm[k];
   }
   tr->spine_us = (uint16_t)(spine_ns / 1000 > 65535 ? 65535 : spine_ns / 1000);
+  tr->wake_us = (uint16_t)(s->wake_ns / 1000 > 65535 ? 65535 : s->wake_ns / 1000);
+  for (int k = 0; k < SC_N_STAGES; k++) {
+    uint64_t r = s->rt.rtt_ns[k] / 1000;
+    tr->rtt_us[k] = (uint16_t)(r > 65535 ? 65535 : r);
+    s->rt.rtt_ns[k] = 0;
+  }
   tr->rms = (float)sqrt(e / (n ? n : 1));
   if (spine_ns > atomic_load(&shm->spine_max_ns)) atomic_store(&shm->spine_max_ns, spine_ns);
   atomic_store_explicit(&shm->period, p, memory_order_release);
   if (s->trace_f)
-    fprintf(s->trace_f, "%llu,%u,%.6f,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n", (unsigned long long)p, tr->spine_us,
-            (double)tr->rms, tr->res[0], tr->res[1], tr->res[2], tr->res[3], tr->res[4], tr->health[0],
-            tr->health[1], tr->health[2], tr->health[3], tr->health[4]);
+    fprintf(s->trace_f, "%llu,%u,%u,%.6f,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%u,%u,%u,%u,%u\n", (unsigned long long)p,
+            tr->spine_us, tr->wake_us, (double)tr->rms, tr->res[0], tr->res[1], tr->res[2], tr->res[3],
+            tr->res[4], tr->health[0], tr->health[1], tr->health[2], tr->health[3], tr->health[4],
+            tr->rtt_us[0], tr->rtt_us[1], tr->rtt_us[2], tr->rtt_us[3], tr->rtt_us[4]);
 }
 
 static void write_report(const char *path, sc_spine *s, uint64_t blocks, int realtime) {
@@ -133,12 +162,15 @@ static void write_report(const char *path, sc_spine *s, uint64_t blocks, int rea
     const sc_fsm *m = &s->chain->conductor.fsm[k];
     fprintf(f,
             "    \"%s\": {\"ok\": %llu, \"late\": %llu, \"dead\": %llu, \"garbage\": %llu, \"skipped\": %llu, "
-            "\"benched\": %llu, \"recovered\": %llu, \"kills\": %llu, \"processes\": %u, \"cell_max_us\": %.1f}%s\n",
+            "\"benched\": %llu, \"recovered\": %llu, \"kills\": %llu, \"processes\": %u, \"cell_max_us\": %.1f, "
+            "\"round_trip_max_us\": %.1f, \"budget_us\": %.0f}%s\n",
             sc_stage_name(k), (unsigned long long)m->n_ok, (unsigned long long)m->n_late,
             (unsigned long long)m->n_dead, (unsigned long long)m->n_garbage, (unsigned long long)m->n_skipped,
             (unsigned long long)m->n_benches, (unsigned long long)m->n_recoveries,
-            (unsigned long long)m->n_kills, atomic_load(&shm->cell[k].starts),
-            (double)atomic_load(&shm->cell[k].max_ns) / 1000.0, k + 1 < SC_N_STAGES ? "," : "");
+            (unsigned long long)atomic_load(&shm->cell[k].kills), atomic_load(&shm->cell[k].starts),
+            (double)atomic_load(&shm->cell[k].max_ns) / 1000.0,
+            (double)atomic_load(&shm->cell[k].rtt_max_ns) / 1000.0,
+            (double)s->chain->conductor.budget_ns[k] / 1000.0, k + 1 < SC_N_STAGES ? "," : "");
   }
   fprintf(f, "  },\n  \"faults\": [\n");
   for (int i = 0; i < g_nact; i++)
@@ -168,7 +200,8 @@ static int run_render(sc_spine *s, const char *in_path, const char *out_path, in
   float *out = calloc(w.frames ? w.frames : 1, sizeof(float));
   if (trace) {
     s->trace_f = fopen(trace, "w");
-    if (s->trace_f) fprintf(s->trace_f, "block,spine_us,rms,r_gate,r_amp,r_cab,r_delay,r_reverb,h_gate,h_amp,h_cab,h_delay,h_reverb\n");
+    if (s->trace_f) fprintf(s->trace_f, "block,spine_us,wake_us,rms,r_gate,r_amp,r_cab,r_delay,r_reverb,h_gate,h_amp,h_cab,h_delay,"
+                                        "h_reverb,rtt_gate,rtt_amp,rtt_cab,rtt_delay,rtt_reverb\n");
   }
   atomic_store(&s->shm->mode, 2u);
   const uint64_t start = sc_now_ns() + 20000000ull;
@@ -186,13 +219,18 @@ static int run_render(sc_spine *s, const char *in_path, const char *out_path, in
     if (realtime) {
       struct timespec ts = {(time_t)(t0 / 1000000000ull), (long)(t0 % 1000000000ull)};
       clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, NULL);
+      const uint64_t woke = sc_now_ns();
+      s->wake_ns = woke > t0 ? woke - t0 : 0;
     } else {
       t0 = sc_now_ns();
     }
     apply_actions(s->shm, p);
     sc_rt_drain(&s->rt);
     sc_period_report rep;
-    sc_conductor_run(&s->chain->conductor, in, mid, SC_BLOCK, p, t0, &sc_rt_ops, &s->rt, &rep);
+    /* stage deadlines count from when the block really started: a late wake-up
+     * is the platform's, not the cells' */
+    const uint64_t t_start = realtime ? t0 + s->wake_ns : t0;
+    sc_conductor_run(&s->chain->conductor, in, mid, SC_BLOCK, p, t_start, &sc_rt_ops, &s->rt, &rep);
     atomic_fetch_add(&s->shm->scrubbed, (uint64_t)sc_chain_post(s->chain, mid, o, SC_BLOCK));
     memcpy(out + pos, o, (size_t)n * sizeof(float));
     const uint64_t t1 = sc_now_ns();
@@ -212,7 +250,7 @@ static int run_render(sc_spine *s, const char *in_path, const char *out_path, in
     printf("  %-6s ok %-6llu late %-4llu dead %-4llu garbage %-4llu benched %-3llu kills %-2llu processes %u\n",
            sc_stage_name(k), (unsigned long long)m->n_ok, (unsigned long long)m->n_late,
            (unsigned long long)m->n_dead, (unsigned long long)m->n_garbage, (unsigned long long)m->n_benches,
-           (unsigned long long)m->n_kills, atomic_load(&s->shm->cell[k].starts));
+           (unsigned long long)atomic_load(&s->shm->cell[k].kills), atomic_load(&s->shm->cell[k].starts));
   }
   free(out);
   sc_wav_free(&w);
@@ -230,7 +268,9 @@ static void usage(void) {
 int main(int argc, char **argv) {
   const char *assets = "/data/stompcell/assets", *cell = "/data/stompcell/bin/stompcell-cell";
   const char *preset_path = NULL, *in_path = NULL, *out_path = NULL, *report = NULL, *trace = NULL, *device = NULL;
-  int live = 0, realtime = 1;
+  int live = 0, realtime = 1, cpu = 1;
+  int keep_awake = 1;
+  int miss_limit = 5; /* consecutive late blocks before a cell is benched */
   for (int i = 1; i < argc; i++) {
     const char *a = argv[i];
     if (!strcmp(a, "--render") && i + 2 < argc) {
@@ -244,6 +284,9 @@ int main(int argc, char **argv) {
     else if (!strcmp(a, "--report") && i + 1 < argc) report = argv[++i];
     else if (!strcmp(a, "--trace") && i + 1 < argc) trace = argv[++i];
     else if (!strcmp(a, "--device") && i + 1 < argc) device = argv[++i];
+    else if (!strcmp(a, "--cpu") && i + 1 < argc) cpu = atoi(argv[++i]);
+    else if (!strcmp(a, "--no-keep-awake")) keep_awake = 0;
+    else if (!strcmp(a, "--miss-limit") && i + 1 < argc) miss_limit = atoi(argv[++i]);
     else if (!strcmp(a, "--fault") && i + 1 < argc) {
       if (parse_action(argv[++i]) != 0) {
         fprintf(stderr, "spine: bad fault '%s'\n", argv[i]);
@@ -280,6 +323,17 @@ int main(int argc, char **argv) {
     fprintf(stderr, "spine: %s\n", err);
     return 1;
   }
+  if (miss_limit > 0) s.chain->conductor.cfg.max_consecutive_misses = (uint32_t)miss_limit;
+  /* Per-stage budgets in microseconds, e.g. SC_BUDGET_US=120,520,260,120,240 */
+  const char *bud = getenv("SC_BUDGET_US");
+  if (bud) {
+    char *end = (char *)bud;
+    for (int k = 0; k < SC_N_STAGES && *end; k++) {
+      long us = strtol(end, &end, 10);
+      if (us > 0) s.chain->conductor.budget_ns[k] = (uint64_t)us * 1000ull;
+      if (*end == ',') end++;
+    }
+  }
   /* Cells live in other processes: every stage starts DOWN and joins with a
    * crossfade when its process says hello. */
   for (int k = 0; k < SC_N_STAGES; k++) {
@@ -292,12 +346,24 @@ int main(int argc, char **argv) {
     perror("spine: channel");
     return 1;
   }
-  sc_admin_cfg ac = {.shm = s.shm, .cell_path = cell, .assets_dir = assets, .restart_delay_ns = 20000000ull};
+  if (cpu >= 0 && cpu >= _syspage_ptr->num_cpu) cpu = -1; /* single core: nothing to pin */
+  sc_admin_cfg ac = {.shm = s.shm, .cell_path = cell, .assets_dir = assets, .restart_delay_ns = 20000000ull, .cpu = cpu};
+  for (int k = 0; k < SC_N_STAGES; k++) ac.budget_ns[k] = s.chain->conductor.budget_ns[k];
   if (sc_admin_start(&ac) != 0) {
     perror("spine: admin thread");
     return 1;
   }
+  /* Precise timers for this process: block starts and cell deadlines must not
+   * be rounded to the system clock tick (needs HIGH_RESOLUTION_TIMER). */
+  const uint64_t tolerance_ns = 0;
+  if (procmgr_timer_tolerance(0, &tolerance_ns, NULL) == -1) perror("spine: timer tolerance");
+  if (keep_awake && cpu >= 0) {
+    pthread_t ka;
+    g_keep_awake_cpu = cpu;
+    pthread_create(&ka, NULL, keep_awake_main, NULL);
+  }
   set_fifo(SC_PRIO_SPINE);
+  if (cpu >= 0) ThreadCtl(_NTO_TCTL_RUNMASK, (void *)(uintptr_t)(1u << cpu));
   sc_denormals_off();
   if (sc_rt_wait_all_ready(&s.rt, 10000000000ull) != 0)
     fprintf(stderr, "spine: not every cell came up; starting with fallbacks\n");

@@ -46,6 +46,7 @@ static void reply_go(sc_rt *rt, int k) {
                      .preset_gen = atomic_load_explicit(&rt->shm->preset_gen, memory_order_acquire),
                      .period = rt->period};
   rt->has_pending[k] = 0;
+  rt->t_dispatch[k] = sc_now_ns();
   if (MsgReply(rt->pending[k], EOK, &cmd, sizeof(cmd)) == 0)
     rt->dispatched[k] = 1;
   /* else: the cell died after it sent; its disconnect pulse is on the way */
@@ -54,7 +55,7 @@ static void reply_go(sc_rt *rt, int k) {
 static void handle(sc_rt *rt, rcvid_t rcvid, rt_buf *b, struct _msg_info *info) {
   if (rcvid == 0) {
     if (b->pulse.code == _PULSE_CODE_DISCONNECT) {
-      const int scoid = b->pulse.value.sival_int;
+      const int scoid = b->pulse.scoid; /* QNX 8: the scoid field, not value */
       for (int k = 0; k < SC_N_STAGES; k++) {
         if (rt->scoid[k] == scoid && !rt->dead[k]) {
           rt->dead[k] = 1;
@@ -71,6 +72,8 @@ static void handle(sc_rt *rt, rcvid_t rcvid, rt_buf *b, struct _msg_info *info) 
   }
   if (info->msglen < (ssize_t)sizeof(sc_cell_msg) || b->msg.stage >= SC_N_STAGES ||
       (b->msg.type != SC_MSG_READY && b->msg.type != SC_MSG_DONE)) {
+    fprintf(stderr, "spine: rejected message (len %ld, type 0x%x, stage %u)\n", (long)info->msglen,
+            b->msg.type, b->msg.stage);
     MsgError(rcvid, EINVAL);
     return;
   }
@@ -123,6 +126,7 @@ int sc_rt_wait_all_ready(sc_rt *rt, uint64_t timeout_ns) {
 
 static void rt_start(void *ctx, int stage, const float *in, int n, uint64_t period) {
   sc_rt *rt = ctx;
+  rt->rtt_ns[stage] = 0;
   rt->period = period;
   rt->dispatched[stage] = 0;
   rt->waiting = stage;
@@ -140,6 +144,12 @@ static sc_result rt_wait(void *ctx, int stage, float *out, int n, uint64_t deadl
     }
     if (rt->dispatched[stage] && rt->done[stage] == rt->period) {
       memcpy(out, rt->shm->cell[stage].out, (size_t)n * sizeof(float));
+      const uint64_t rtt = sc_now_ns() - rt->t_dispatch[stage];
+      rt->rtt_ns[stage] = rtt;
+      sc_shm_cell *c = &rt->shm->cell[stage];
+      atomic_store_explicit(&c->rtt_last_ns, rtt, memory_order_relaxed);
+      if (rtt > atomic_load_explicit(&c->rtt_max_ns, memory_order_relaxed))
+        atomic_store_explicit(&c->rtt_max_ns, rtt, memory_order_relaxed);
       r = SC_RES_OK;
       break;
     }
@@ -156,9 +166,19 @@ static sc_result rt_wait(void *ctx, int stage, float *out, int n, uint64_t deadl
   return r;
 }
 
+/* The conductor asks for a kill when a cell keeps missing. Only kill a cell
+ * that is really stuck: it holds a block and has not answered for
+ * SC_HANG_NS. A cell waiting for work is alive (it was only slow, e.g. the
+ * whole machine stalled), so it is left alone. */
+#define SC_HANG_NS 20000000ull
 static void rt_kill(void *ctx, int stage) {
   sc_rt *rt = ctx;
-  if (rt->pid[stage] > 0) kill(rt->pid[stage], SIGKILL);
+  if (rt->pid[stage] <= 0 || rt->has_pending[stage]) return;
+  if (sc_now_ns() - rt->t_dispatch[stage] < SC_HANG_NS) return;
+  if (kill(rt->pid[stage], SIGKILL) == 0) {
+    rt->kills[stage]++;
+    atomic_fetch_add_explicit(&rt->shm->cell[stage].kills, 1u, memory_order_relaxed);
+  }
 }
 
 const sc_cell_ops sc_rt_ops = {rt_start, rt_wait, rt_kill};
