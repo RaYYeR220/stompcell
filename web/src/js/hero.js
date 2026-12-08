@@ -100,7 +100,7 @@ function readCells(dt) {
       // on a phone the camera turns to the cell in trouble; a dead or killed cell outranks a benched one for a moment
       const sev = out ? 3 : CAUSE(p) === 3 ? 2 : h === 1 ? 1 : .5, now = performance.now();
       if (txt) { say(txt); if (now > userFocusUntil && (sev >= focusSev || now > focusHold)) { focus = c.k; focusSev = sev; focusHold = now + 2500; } }
-      else if (wasOut) say(`cell-${STG[c.k]} live again · the sound never dropped`);
+      else if (wasOut) say(`cell-${STG[c.k]} live again${E.gap ? '' : ' · the sound never dropped'}`);
     }
   });
 }
@@ -158,11 +158,13 @@ function draw(dt, t) {
   }
   const ip = E.at(E.sRef), puls = ip < 0 ? 0 : E.rR[ip] / 255;
   caps.forEach(c => {
-    const ph = c.phi, s1 = Math.sin(ph), c1 = Math.cos(ph), ox = R * s1, oz = -R * c1, sc = 1 + c.carry * .35 + puls * .12;
+    const ph = c.phi, s1 = Math.sin(ph), c1 = Math.cos(ph), ox = R * s1, oz = -R * c1, sc = E.gap ? 1 : 1 + c.carry * .35 + puls * .12;
     for (let i = 0; i < c.nq; i++) {
       const qx = c.Q[i * 3] * sc, qy = c.Q[i * 3 + 1] * sc, qz = c.Q[i * 3 + 2] * sc;
       proj(ox + qx * c1 - qz * s1, SP + qy, oz + qx * s1 + qz * c1);
-      dot(1, ((.16 + puls * .14) * (1 - c.carry) + c.carry * .95) * Math.min(1, VK), VX, VY, ds * (c.k >= 3 ? 1.1 : .95));
+      // without the copy the slot in the spine is empty: a faint outline that never lights up
+      if (E.gap) dot(0, .09 * Math.min(1, VK), VX, VY, ds * .8);
+      else dot(1, ((.16 + puls * .14) * (1 - c.carry) + c.carry * .95) * Math.min(1, VK), VX, VY, ds * (c.k >= 3 ? 1.1 : .95));
     }
     proj(ox, SP, oz); c.core = [VX, VY, VK];
   });
@@ -196,12 +198,14 @@ function draw(dt, t) {
   const segI = [], segA = [];
   for (let m = 0; m < n; m++) {
     const i = (E.tail + m) & capm, A = E.rA[i], s = (E.W - E.rW[i]) * E.speed, a = s - LEAD, h1 = hash(A), h2 = hash(A + 7919);
-    let dipFull = 0, amber = 0, rec = -1, gRec = 1, big = false;
+    let dipFull = 0, amber = 0, rec = -1, gRec = 1, big = false, lost = 0;
     for (let k = 0; k < 5; k++) {
       const p = E.rP[i * 5 + k], g = gain(p, E.rG[i * 5 + k]);
       if (H(p) === 3) big = true;
       if (g >= 1) continue;
       const c = caps[k];
+      // no copy: the block fades out inside the cell that missed it and leaves a dark gap downstream
+      if (E.gap) { lost = Math.max(lost, (1 - g) * smooth((a - c.a0 + GAP * .3) / (GAP * .9))); continue; }
       if (g <= 0) { dipFull = Math.max(dipFull, prof(c, a)); if (a > c.a0 - GAP * .5) amber = 1; }
       else { rec = k; gRec = g; if (a > c.a0 - GAP * .5) amber = Math.max(amber, 1 - g); }
     }
@@ -213,9 +217,10 @@ function draw(dt, t) {
     if ((big || sparse) && E.rS[i] > 1 && a > -GAP && a < CHAIN + GAP) slowVis = Math.max(slowVis, E.rS[i]);
     const put = (dip, w, col) => { proj(R * sx - on * sx, oy + dip * SP, R * cz - on * cz); const al = ab * w * fade * Math.min(1, (VK - .36) * 1.5); dot(col, al, VX, VY, sz); return al; };
     let p0x, p0y, p1x, p1y, al0;
-    if (rec < 0) { al0 = put(dipFull, 1, amber > .5 ? 1 : 0); p0x = p1x = VX; p0y = p1y = VY; }
+    if (E.gap) { al0 = put(0, 1 - lost, 0); p0x = p1x = VX; p0y = p1y = VY; }
+    else if (rec < 0) { al0 = put(dipFull, 1, amber > .5 ? 1 : 0); p0x = p1x = VX; p0y = p1y = VY; }
     else { al0 = put(dipFull, gRec, dipFull > 0 ? 1 : 0); p0x = VX; p0y = VY; put(Math.max(dipFull, prof(caps[rec], a)), 1 - gRec, 1); p1x = VX; p1y = VY; }
-    if (lx0 !== null && (big || sparse)) { segI.push(lx0, ly0, p0x, p0y, Math.max(al0, .25) * fade); segA.push(lx1, ly1, p1x, p1y, (rec >= 0 ? 1 - gRec : (amber > .5 ? 1 : 0)) * fade); }
+    if (lx0 !== null && (big || sparse)) { segI.push(lx0, ly0, p0x, p0y, (E.gap ? al0 : Math.max(al0, .25)) * fade); segA.push(lx1, ly1, p1x, p1y, (rec >= 0 ? 1 - gRec : (amber > .5 ? 1 : 0)) * fade); }
     lx0 = p0x; ly0 = p0y; lx1 = p1x; ly1 = p1y;
   }
   cx.lineWidth = 1;
@@ -238,11 +243,13 @@ function labels(dt) {
   caps.forEach(c => {
     if (c.carry < .04 || !c.core) return;
     cx.font = `400 ${fm}px "Geist Mono", ui-monospace`;
-    const txt = mobile ? FB[c.k].split(' · ')[0] : FB[c.k], w = cx.measureText(txt).width + 8, h = 16, [qx, qy, qk] = c.core, r = c.rc * qk * S + 8;
+    const name = E.gap ? 'no copy · silence' : FB[c.k];
+    const txt = mobile ? name.split(' · ')[E.gap ? 1 : 0] : name, w = cx.measureText(txt).width + 8, h = 16, [qx, qy, qk] = c.core, r = c.rc * qk * S + 8;
     const o = { lab: c.clab, labC: c.clabC };
     const [lx, ly] = place(o, [[qx, qy + r + 8], [qx, qy + r + 22], [qx, qy - r - 10], [qx + r + w / 2, qy + r], [qx - r - w / 2, qy + r]], w, h, taken, dt);
     c.clab = o.lab; c.clabC = o.labC;
-    cx.fillStyle = `rgba(255,176,32,${Math.min(1, c.carry * 1.3).toFixed(3)})`; cx.fillText(txt, lx, ly);
+    const al = Math.min(1, c.carry * 1.3).toFixed(3);
+    cx.fillStyle = E.gap ? `rgba(169,174,162,${al})` : `rgba(255,176,32,${al})`; cx.fillText(txt, lx, ly);
   });
 }
 // ---------- DOM ui: capsule buttons, tooltip, timeline ----------
@@ -260,7 +267,7 @@ caps.forEach(c => {
 let fault = 'kill', tipC = null, tipMsg = '', tipUntil = 0;
 function tipText(c, kb) {
   if (E.setName === 'B') return `cell-${STG[c.k]} · own process · <em>switch to “With crash” to inject</em>`;
-  return `cell-${STG[c.k]} · own process · ${kb ? KEYV[fault] : VERB[fault]}`;
+  return `cell-${STG[c.k]} · own process · ${kb ? KEYV[fault] : VERB[fault]}${E.gap ? ' · no copy' : ''}`;
 }
 function showTip(c, kb) { tipC = c; tipMsg = tipText(c, kb); tip.innerHTML = tipMsg; tip.classList.add('on'); posTip(); }
 function hideTip() { if (performance.now() < tipUntil) return; tipC = null; tip.classList.remove('on'); }
@@ -281,9 +288,10 @@ function inject(k, kb) {
   if (E.audio) stopAudio();
   const ok = E.inject(k, fault, LEAD + c.a0);
   const T = TPL[fault] && TPL[fault].from;
-  tipMsg = ok ? `${DONE[fault]} cell-${STG[k]} · <em>${FB[k]}</em> carries · replay of the recorded ${T.stage} ${fault}` : `cell-${STG[k]} is still recovering · try again in a moment`;
+  const what = E.gap ? '<b>no copy</b>: its blocks drop out' : `<em>${FB[k]}</em> carries`;
+  tipMsg = ok ? `${DONE[fault]} cell-${STG[k]} · ${what} · replay of the recorded ${T.stage} ${fault}` : `cell-${STG[k]} is still recovering · try again in a moment`;
   tipC = c; tip.innerHTML = tipMsg; tip.classList.add('on'); tipUntil = performance.now() + 2600; posTip();
-  say(ok ? `Injected ${fault} into cell-${STG[k]}. ${FB[k]} carries the sound.` : `cell-${STG[k]} is still recovering.`);
+  say(ok ? `Injected ${fault} into cell-${STG[k]}. ${E.gap ? 'No copy in the spine: its blocks drop out.' : `${FB[k]} carries the sound.`}` : `cell-${STG[k]} is still recovering.`);
   focus = k; userFocusUntil = performance.now() + 6000; kick(5);
   setTimeout(() => { if (performance.now() >= tipUntil) { if (hoverK === k || focusK === k) showTip(c, focusK === k); else hideTip(); } }, 2700);
 }
@@ -292,7 +300,14 @@ $('faults').addEventListener('click', ev => {
   $('faults').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
   if (tipC) showTip(tipC, focusK === tipC.k);
 });
-$('faults').querySelectorAll('button').forEach(b => { if (!TPL[b.dataset.f]) { b.disabled = true; b.title = 'not in this run'; } });
+// a fault kind the shown run does not have cannot be replayed; the clean run leaves the picker alone (its cells explain)
+function syncFaults() {
+  $('faults').querySelectorAll('button').forEach(b => {
+    const off = E.setName !== 'B' && !TPL[b.dataset.f];
+    b.disabled = off; if (off) b.title = 'not in this run'; else b.removeAttribute('title');
+  });
+}
+syncFaults();
 function placeButtons() {
   caps.forEach(c => {
     const g = c.scr; if (!g) return;
@@ -302,13 +317,14 @@ function placeButtons() {
   });
 }
 // timeline: amber spans = where the spine's copy carried a stage in this run (dashed = a stall of the whole guest);
-// playhead = the block at the amp
+// without the copy the same spans are hollow: the sound dropped there. playhead = the block at the amp
 const tl = $('tl'), ph = $('ph'), spansEl = $('spans'), timeEl = $('time');
 let marks = [];
 function buildTimeline() {
   spansEl.innerHTML = ''; marks = [];
-  const eps = (E.setName === 'A' ? SETS.A : SETS.B).episodes;
+  const eps = SETS[E.setName].episodes;
   tl.classList.toggle('off', !eps.length);
+  tl.classList.toggle('gap', E.gap);   // no copy: the spans are where the sound dropped, drawn hollow
   eps.forEach(e => {
     const stall = e.kind === 'stall';
     const sp = document.createElement('span'); sp.className = stall ? 'span stall' : 'span';
@@ -316,11 +332,23 @@ function buildTimeline() {
     const mk = document.createElement('span'); mk.className = stall ? 'mk up' : 'mk'; mk.style.left = (e.b0 / NB * 100) + '%';
     const t = (e.b0 / BPS).toFixed(1);
     mk.innerHTML = stall ? (mobile ? 'stall' : `guest stall · ${t} s`) : (mobile ? `${e.stage}<br>${e.kind}` : `${e.stage} ${KIND[e.kind]} · ${t} s`);
-    if (stall) sp.title = mk.title = `${t} s: the VM stalled; ${e.stages.join(', ')} late ${RUN.misses} blocks running, benched, carried by the spine`;
+    if (stall) sp.title = mk.title = `${t} s: the VM stalled; ${e.stages.join(', ')} late ${RUN.misses} blocks running, benched, ${E.gap ? 'no copy: those blocks dropped out' : 'carried by the spine'}`;
     spansEl.append(sp, mk); marks.push({ e, sp, mk });
   });
-  // keep labels inside the bar
-  requestAnimationFrame(() => marks.forEach(m => { const r = m.mk.getBoundingClientRect(), tr = tl.getBoundingClientRect(); if (r.right > tr.right) m.mk.style.transform = `translateX(${(tr.right - r.right).toFixed(0)}px)`; }));
+  requestAnimationFrame(() => {
+    // keep labels inside the bar; labels that then run into each other drop their time (the playhead shows it)
+    const tr = tl.getBoundingClientRect();
+    const clamp = () => marks.forEach(m => { m.mk.style.transform = ''; const r = m.mk.getBoundingClientRect(); if (r.right > tr.right) m.mk.style.transform = `translateX(${(tr.right - r.right).toFixed(0)}px)`; });
+    clamp();
+    if (mobile) return;
+    let short = false;
+    for (const up of [false, true]) {
+      const row = marks.filter(m => (m.e.kind === 'stall') === up).sort((a, b) => a.e.b0 - b.e.b0);
+      const rs = row.map(m => m.mk.getBoundingClientRect());
+      if (rs.some((r, i) => i && r.left < rs[i - 1].right + 8)) { short = true; row.forEach(m => { m.mk.textContent = up ? 'guest stall' : `${m.e.stage} ${KIND[m.e.kind]}`; }); }
+    }
+    if (short) clamp();
+  });
 }
 let lastTL = -1;
 function ui() {
@@ -346,8 +374,8 @@ tl.addEventListener('keydown', ev => {
   ev.preventDefault(); E.seek(Math.max(0, Math.min(LOOP_S - BS, t))); kick(4);
 });
 // ---------- audio: plays from the playhead, A/B keeps position ----------
-const aud = { A: $('audA'), B: $('audB') }, playB = $('play');
-const playLabel = () => E.setName === 'A' ? 'Hear the crash' : 'Hear it clean';
+const aud = { A: $('audA'), B: $('audB'), C: $('audC') }, playB = $('play');
+const playLabel = () => ({ A: 'Hear the crash', B: 'Hear it clean', C: 'Hear the dropouts' })[E.setName];
 function stopAudio() { Object.values(aud).forEach(a => a.pause()); E.stopAudio(); playB.classList.remove('on'); playB.querySelector('span').textContent = playLabel(); }
 playB.addEventListener('click', () => {
   if (E.audio) { stopAudio(); return; }
@@ -356,16 +384,39 @@ playB.addEventListener('click', () => {
   el.play().then(() => { E.playAudio(el, t); playB.classList.add('on'); playB.querySelector('span').textContent = 'Pause'; kick(1); }).catch(() => {});
 });
 Object.values(aud).forEach(a => a.addEventListener('ended', () => { if (E.audio === a) stopAudio(); }));
+// another player on the page started: this one stops
+document.addEventListener('play', ev => { if (E.audio && ev.target !== E.audio) stopAudio(); }, true);
 const stallsB = SETS.B ? SETS.B.episodes.filter(e => e.kind === 'stall') : [];
+// what the provenance line and the legend say for each run (silent blocks are counted by the spine, in each report)
+const srcSilent = $('srcSilent'), lgCopy = $('lgCopy'), lgCopyTxt = lgCopy.innerHTML;
+const srcEl = $('src'), srcTxt = srcEl.textContent;
+function showSet() {
+  // the run without the copy is a comparison, not Stompcell: say so on the provenance line
+  srcEl.textContent = E.gap ? srcTxt + ' · copy switched off for comparison ' : srcTxt;
+  srcSilent.textContent = fmtN(SETS[E.setName].silent);
+  srcSilent.classList.toggle('bad', SETS[E.setName].silent > 0);
+  lgCopy.innerHTML = E.gap ? '<i class="g"></i>dark gap = no copy: a block the cell misses plays nothing' : lgCopyTxt;
+  syncFaults();
+}
 $('ab').addEventListener('click', ev => {
   const b = ev.target.closest('button'); if (!b || b.dataset.s === E.setName) return;
   $('ab').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
   const was = E.audio, t = was ? was.currentTime : 0;
   E.useSet(b.dataset.s);
-  if (was) { const el = aud[E.setName]; was.pause(); el.currentTime = t; el.play().then(() => { E.audio = el; }).catch(() => {}); }
-  else playB.querySelector('span').textContent = playLabel();
-  buildTimeline(); lastTL = -1; kick(3);
-  say(E.setName === 'A' ? 'With crash: the recorded fault run.'
+  // keep the position: the new run's audio starts where the old one was
+  if (was) { const el = aud[E.setName]; E.audio = el; was.pause(); el.currentTime = t; el.play().catch(() => stopAudio()); }
+  else {
+    playB.querySelector('span').textContent = playLabel();
+    // silent view of the run without the copy: start just before its next fault, so the gap shows within a second or two
+    if (E.gap) {
+      const now = E.playhead(), fx = SETS.C.episodes.filter(e => e.kind !== 'stall');
+      const next = fx.find(e => e.b0 * BS > now + .05) || fx[0];
+      if (next) E.reset(E.loopBase() + next.b0 * BS - .05);
+    }
+  }
+  buildTimeline(); showSet(); lastTL = -1; kick(3);
+  say(E.setName === 'A' ? 'With crash: the recorded fault run. The spine\'s copy plays every block a cell misses.'
+    : E.setName === 'C' ? `Crash, no copy: the same faults recorded with the spine's copy switched off. A block the cell misses plays nothing: ${fmtN(SETS.C.silent)} silent blocks.`
     : `No crash: the same riff with no faults injected.${stallsB.length ? ` The guest stalled ${stallsB.length === 1 ? 'once' : stallsB.length + ' times'}; the spine's copies carried it.` : ''}`);
 });
 // ---------- pointer: tilt on desktop, drag to turn the arc on touch ----------

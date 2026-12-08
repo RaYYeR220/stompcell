@@ -4,10 +4,12 @@
 //   node web/build.mjs
 //
 // Every number on the site comes from here: the recorded QNX runs in results/
-// (report.json, trace.csv, target.txt) and the engine's own constants read
-// from the C sources. Pages are templates: {{key}} is replaced by a formatted
-// value (HTML-escaped), {{{key}}} by generated HTML. An unknown key fails the
-// build, so a number can never be typed by hand and silently drift.
+// (report.json, trace.csv, target.txt, compare.json), the engine's own constants
+// read from the C sources, the comparison's thresholds read from
+// scripts/compare.py, and the test count from tests/*.c. Pages are templates:
+// {{key}} is replaced by a formatted value (HTML-escaped), {{{key}}} by
+// generated HTML. An unknown key fails the build, so a number can never be
+// typed by hand and silently drift.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,6 +26,9 @@ const RUNS = {
   fault: path.join(ROOT, 'results', 'qnx-qemu-fault-run'),
   clean: path.join(ROOT, 'results', 'qnx-qemu-clean-run'),
 };
+// the same faults played with three fallbacks: the spine's warm copy, a dry bypass, nothing
+const CMP_DIR = path.join(ROOT, 'results', 'qnx-qemu-compare');
+const CMP = ['same', 'dry', 'mute'];
 
 const fail = (msg) => { throw new Error(msg); };
 const read = (p) => fs.readFileSync(p, 'utf8');
@@ -150,10 +155,12 @@ function classify(t, report) {
   return { faults, stalls: stalls.map((s) => ({ ...s, stages: STAGES.filter((x) => s.stages.has(x)) })), kills };
 }
 
+// late results count as "near" a spine overrun within this window, either side
+const NEAR_MS = 50;
 const pct = (arr, p) => { const v = Array.from(arr).sort((a, b) => a - b); return v.length ? v[Math.min(v.length - 1, Math.floor(p * v.length))] : 0; };
 function derive(t, report) {
   const over = Array.from(t.spine, (x) => x > PERIOD_US);
-  const W = Math.round(0.05 * BPS); // 50 ms
+  const W = Math.round((NEAR_MS / 1000) * BPS);
   const nearOver = new Uint8Array(t.n);
   over.forEach((o, b) => { if (o) for (let j = Math.max(0, b - W); j <= Math.min(t.n - 1, b + W); j++) nearOver[j] = 1; });
   let late = 0, lateNear = 0;
@@ -180,7 +187,11 @@ function derive(t, report) {
     if (STAGES.some((_, k) => t.g8[k][b] === 0)) anyCarried++;
     if (t.rout[b] === 0 && t.rin[b] > 1e-4) silent++;
   }
-  if (silent !== report.silent_blocks) fail(`silent blocks: trace ${silent} != report ${report.silent_blocks}`);
+  // The report counts blocks of exact zeros. The trace prints rms_out to 6 decimals, so with a dry or muted
+  // fallback a block of faint delay tails also reads 0 there; with the warm copy both counts must agree.
+  const muted = report.fallback && report.fallback !== 'same';
+  if (muted ? silent < report.silent_blocks : silent !== report.silent_blocks)
+    fail(`silent blocks: trace ${silent} != report ${report.silent_blocks}`);
   return {
     spineP50: pct(t.spine, 0.5), spineP99: pct(t.spine, 0.99), spineMax: Math.max(...t.spine),
     wakeP50: pct(t.wake, 0.5), wakeMax: Math.max(...t.wake),
@@ -198,6 +209,80 @@ if (fault.report.silent_blocks !== 0) fail('the headline says zero dropouts, but
 if (fault.derived.overruns !== fault.report.spine_overruns) fail('overruns: trace and report disagree');
 const qnxVersion = (fault.target && fault.target.match(/QNX \S+ (\d+\.\d+)/)) ? fault.target.match(/QNX \S+ (\d+\.\d+)/)[1] : fail('no QNX version in target.txt');
 const tickHz = (fault.target && fault.target.match(/clock_freq:(\d+)/)) ? Number(fault.target.match(/clock_freq:(\d+)/)[1]) : fail('no clock_freq in target.txt');
+
+// ---------------------------------------------------------------- the fallback comparison (results/qnx-qemu-compare)
+// compare.json is written by scripts/compare.py; the thresholds its numbers rest on are read from that
+// script, the way the engine's constants are read from the C sources.
+const cmpPy = read(path.join(ROOT, 'scripts', 'compare.py'));
+const pyNum = (re, what) => { const m = cmpPy.match(re); return m ? Number(m[1]) : fail(`${what} not found in scripts/compare.py`); };
+const CK = {
+  block: pyNum(/^BLOCK\s*=\s*(\d+)/m, 'BLOCK'),
+  rate: pyNum(/^RATE\s*=\s*(\d+)/m, 'RATE'),
+  dropDb: -pyNum(/xb\s*<\s*rb\s*\*\s*10\s*\*\*\s*\((-\d+)\s*\/\s*10\)/, 'the dropout threshold'),
+  loudDb: pyNum(/loud\s*=\s*rb\s*>\s*10\s*\*\*\s*\((-\d+)\s*\/\s*10\)/, 'the level floor for dropouts'),
+  dipSamples: pyNum(/w\s*=\s*(\d+)\s*\/\/\s*BLOCK/, 'the worst-dip window'),
+  afterS: pyNum(/\(b\s*\+\s*([0-9.]+)\)\s*\*\s*RATE/, 'the fault window tail'),
+};
+if (CK.block !== K.block || CK.rate !== K.rate) fail('scripts/compare.py: BLOCK or RATE differs from sc_types.h');
+const cmpJson = JSON.parse(read(path.join(CMP_DIR, 'compare.json')));
+const cmp = Object.fromEntries(CMP.map((n) => [n, loadRun(path.join(CMP_DIR, n))]));
+// "amp:kill@3.0 cab:hang@7.0 reverb:garbage@9.5-10.0"
+const cmpFaults = String(cmpJson.faults || '').trim().split(/\s+/).map((f) => {
+  const m = f.match(/^([a-z]+):([a-z]+)@([0-9.]+)(?:-([0-9.]+))?$/) || fail(`compare.json: cannot read the fault "${f}"`);
+  return { stage: m[1], kind: m[2], a: Number(m[3]), b: m[4] ? Number(m[4]) : Number(m[3]) };
+});
+{
+  const sig = (faults) => (faults || []).map((f) => `${f.stage}:${f.kind}@${f.at}`).join(' ');
+  const want = cmpFaults.map((f) => `${f.stage}:${f.kind}@${f.a}`).join(' ');
+  // the hero plays the fault run and the muted run on one timeline: same faults at the same times
+  if (sig(fault.report.faults) !== want) fail(`compare.json faults "${want}" != the fault run's "${sig(fault.report.faults)}"`);
+  for (const n of CMP) {
+    const run = cmp[n], r = run.report, where = rel(run.dir);
+    if (!cmpJson.runs || !cmpJson.runs[n]) fail(`compare.json has no run "${n}"`);
+    if (r.fallback !== n) fail(`${where}/report.json: fallback is "${r.fallback}", the folder says "${n}"`);
+    if (r.preset !== fault.report.preset) fail(`${where}: preset ${r.preset}, the fault run used ${fault.report.preset}`);
+    if (r.blocks !== fault.report.blocks || r.seconds !== fault.report.seconds) fail(`${where}: ${r.blocks} blocks, the fault run has ${fault.report.blocks}`);
+    if (sig(r.faults) !== want) fail(`${where}: faults "${sig(r.faults)}" != compare.json "${want}"`);
+    // same clip: the per-block input level is identical to the clean run's
+    for (let b = 0; b < run.trace.n; b++) if (run.trace.rin[b] !== clean.trace.rin[b]) fail(`${where}: input differs from the clean run at block ${b}`);
+  }
+  const same = cmpJson.runs.same;
+  if (same.dropouts !== 0 || same.dropouts_in_fault_windows !== 0 || same.dropouts_elsewhere !== 0)
+    fail(`the site says the warm copy gives zero dropouts, but compare.json counts ${same.dropouts}`);
+  if (cmp.same.report.silent_blocks !== 0) fail('the warm-copy comparison run has silent blocks');
+  const cmpTarget = read(path.join(CMP_DIR, 'target.txt')).match(/QNX \S+ (\d+\.\d+)/);
+  if (!cmpTarget || cmpTarget[1] !== qnxVersion) fail('results/qnx-qemu-compare/target.txt: not the QNX version of the fault run');
+}
+// Dropouts block by block, for the strips: each run's output level against the recorded fault-free run
+// (the clean run), with compare.py's thresholds. compare.py measured against a fault-free render, so the
+// counts must agree with compare.json; a few blocks either side of a threshold are tolerated.
+const N_CMP = fault.trace.n;
+const inWindow = new Uint8Array(N_CMP);
+for (const f of cmpFaults) {
+  const s0 = Math.floor(f.a * CK.rate), s1 = Math.min(N_CMP * K.block, Math.floor((f.b + CK.afterS) * CK.rate));
+  for (let b = Math.floor(s0 / K.block); b <= Math.floor((s1 - 1) / K.block); b++) inWindow[b] = 1;
+}
+const dropsOf = (t) => {
+  const ref = clean.trace.rout, loud = 10 ** (CK.loudDb / 10), k = 10 ** (-CK.dropDb / 10), d = new Uint8Array(t.n);
+  for (let b = 0; b < t.n; b++) { const rb = ref[b] ** 2; if (rb > loud && t.rout[b] ** 2 < rb * k) d[b] = 1; }
+  return d;
+};
+const cmpDrops = {};
+for (const n of CMP) {
+  const d = dropsOf(cmp[n].trace), m = cmpJson.runs[n];
+  let inW = 0, all = 0;
+  d.forEach((x, b) => { if (x) { all++; if (inWindow[b]) inW++; } });
+  const off = Math.max(Math.abs(all - m.dropouts), Math.abs(inW - m.dropouts_in_fault_windows));
+  if ((n === 'same' && all) || off > Math.max(2, 0.01 * m.dropouts))
+    fail(`${n}: ${all} dropouts (${inW} in the fault windows) from the traces, compare.json says ${m.dropouts} (${m.dropouts_in_fault_windows})`);
+  if (off) console.log(`note: ${n}: the traces mark ${all} dropouts, compare.json counts ${m.dropouts}`);
+  cmpDrops[n] = d;
+}
+
+// tests: every SC_TEST( in tests/*.c; the same tests are built for the host and for the QNX target
+const nTests = fs.readdirSync(path.join(ROOT, 'tests')).filter((f) => f.endsWith('.c'))
+  .reduce((a, f) => a + (read(path.join(ROOT, 'tests', f)).match(/^\s*SC_TEST\(/gm) || []).length, 0);
+if (!nTests) fail('no SC_TEST( found in tests/*.c');
 
 // ---------------------------------------------------------------- data for the hero (port of the design's prep step)
 const b64 = (u8) => Buffer.from(u8.buffer, u8.byteOffset, u8.byteLength).toString('base64');
@@ -224,7 +309,7 @@ const heroEpisodes = (run) => [...run.episodes.faults.map((e) => ({ stage: e.sta
 const numWord = (n) => ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'][n] || String(n);
 const fmt = (n, d = 0) => Number(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 const seconds = fault.report.seconds;
-const rOutMax = Math.max(...fault.trace.rout, ...clean.trace.rout);
+const rOutMax = Math.max(...fault.trace.rout, ...clean.trace.rout, ...cmp.mute.trace.rout);
 const hero = {
   N: fault.trace.n, bps: BPS, periodUs: PERIOD_US, budgets: K.budgetsUs, deadlineUs: K.budgetsUs.reduce((a, b) => a + b, 0),
   xfade: K.xfadeBlocks, misses: K.misses,
@@ -234,6 +319,9 @@ const hero = {
   rle: rle(fault.trace), episodes: heroEpisodes(fault), silent: fault.report.silent_blocks,
   B: { rmsOut: u8scale(clean.trace.rout, rOutMax), rmsIn: u8scale(clean.trace.rin, Math.max(...clean.trace.rin)),
     rle: rle(clean.trace), episodes: heroEpisodes(clean), silent: clean.report.silent_blocks },
+  // the same crash with no warm copy: a stage that misses its block plays nothing
+  // (its input is the fault run's, checked above, so rmsIn is not repeated)
+  C: { rmsOut: u8scale(cmp.mute.trace.rout, rOutMax), rle: rle(cmp.mute.trace), episodes: heroEpisodes(cmp.mute), silent: cmp.mute.report.silent_blocks, fallback: cmp.mute.report.fallback },
 };
 
 // ---------------------------------------------------------------- data for the board's replay mode
@@ -270,6 +358,33 @@ const meta = {
   runs: { fault: { label: 'Fault run', seconds: fault.report.seconds }, clean: { label: 'Clean run', seconds: clean.report.seconds } },
 };
 
+// ---------------------------------------------------------------- data for the comparison strips
+// One column per CMP_PER blocks: the loudest block's output level (scaled to 0..255 across the four runs),
+// how many of its blocks had a stage carried by the fallback, and how many were dropouts.
+const CMP_PER = 5, cmpCols = Math.ceil(N_CMP / CMP_PER);
+const cmpMax = Math.max(...clean.trace.rout, ...CMP.flatMap((n) => Array.from(cmp[n].trace.rout)));
+const colsOf = (fn) => {
+  const out = new Uint8Array(cmpCols);
+  for (let c = 0; c < cmpCols; c++) { let v = 0; for (let b = c * CMP_PER; b < Math.min(N_CMP, (c + 1) * CMP_PER); b++) v = fn(b, v); out[c] = Math.min(255, Math.round(v)); }
+  return b64(out);
+};
+const envOf = (t) => colsOf((b, v) => Math.max(v, (t.rout[b] / cmpMax) * 255));
+const cmpData = {
+  N: N_CMP, bps: BPS, per: CMP_PER, seconds: cmp.same.report.seconds,
+  windows: cmpFaults.map((f) => [f.a, Math.min(cmp.same.report.seconds, f.b + CK.afterS)]),
+  faults: cmpFaults,
+  ref: envOf(clean.trace),
+  runs: Object.fromEntries(CMP.map((n) => {
+    const t = cmp[n].trace;
+    return [n, {
+      fallback: n, audio: `/audio/compare-${n}.mp3`, dropouts: cmpJson.runs[n].dropouts,
+      env: envOf(t),
+      carried: colsOf((b, v) => v + (STAGES.some((_, k) => t.g8[k][b] < K.xfadeBlocks) ? 1 : 0)),
+      drop: colsOf((b, v) => v + cmpDrops[n][b]),
+    }];
+  })),
+};
+
 // ---------------------------------------------------------------- template values
 const T = {};
 const put = (k, v) => { T[k] = String(v); };
@@ -277,7 +392,12 @@ put('qnx', qnxVersion);
 put('k.block', K.block); put('k.rateKHz', fmt(K.rate / 1000)); put('k.periodUs', fmt(PERIOD_US)); put('k.periodMs', fmt(PERIOD_US / 1000, 2));
 put('k.bps', fmt(BPS)); put('k.firTaps', K.firTaps); put('k.xfade', K.xfadeBlocks); put('k.misses', K.misses);
 put('k.bench', fmt(K.benchBlocks)); put('k.benchMs', fmt((K.benchBlocks * PERIOD_US) / 1000)); put('k.hangMs', fmt(K.hangNs / 1e6));
-put('k.deadlineUs', fmt(hero.deadlineUs)); put('k.tickKHz', fmt(tickHz / 1000)); put('k.tickHz', String(tickHz));
+put('k.deadlineUs', fmt(hero.deadlineUs)); put('k.nearMs', fmt(NEAR_MS));
+put('k.tickKHz', fmt(tickHz / 1000)); put('k.tickHz', String(tickHz));
+{ // the port the image's bridge serves the site and the API on
+  const m = read(path.join(ROOT, 'image', 'slm.custom')).match(/stompcell_bridge\S*\s[^<]*--port\s+(\d+)/);
+  put('k.port', m ? m[1] : fail('no bridge --port in image/slm.custom'));
+}
 put('k.stages', numWord(STAGES.length)); put('k.Stages', numWord(STAGES.length).replace(/^./, (c) => c.toUpperCase()));
 STAGES.forEach((s, k) => put(`budget.${s}`, fmt(K.budgetsUs[k])));
 put('src', hero.source);
@@ -298,6 +418,20 @@ for (const f of fault.episodes.faults) {
   put(`fault.${f.kind}.stage`, f.stage); put(`fault.${f.kind}.at`, fmt(f.at, 1));
   put(`fault.${f.kind}.handbackMs`, fmt(f.handbackUs / 1000)); put(`fault.${f.kind}.carried`, fmt(f.carried));
 }
+// the comparison: thresholds from scripts/compare.py, figures from compare.json, silent blocks from the reports
+const dBtxt = (v) => (v <= -100 ? 'silence' : `${v < 0 ? '−' : v > 0 ? '+' : ''}${fmt(Math.abs(v), 1)} dB`);
+put('cmp.seconds', fmt(cmp.same.report.seconds)); put('cmp.windowS', fmt(cmpJson.window_seconds, 1));
+put('cmp.dropDb', fmt(CK.dropDb)); put('cmp.afterS', fmt(CK.afterS)); put('cmp.dipMs', fmt((CK.dipSamples / CK.rate) * 1000));
+for (const n of CMP) {
+  const m = cmpJson.runs[n];
+  put(`cmp.${n}.in`, fmt(m.dropouts_in_fault_windows)); put(`cmp.${n}.else`, fmt(m.dropouts_elsewhere)); put(`cmp.${n}.all`, fmt(m.dropouts));
+  put(`cmp.${n}.dip`, dBtxt(m.worst_dip_db)); put(`cmp.${n}.match`, m.match_db == null ? 'exact' : `${fmt(m.match_db, 1)} dB`);
+  put(`cmp.${n}.silent`, fmt(cmp[n].report.silent_blocks));
+}
+const CMP_KIND = { kill: 'killed', hang: 'hung', garbage: 'returning garbage' };
+put('cmp.faults', cmpFaults.map((f) => `${f.stage} ${CMP_KIND[f.kind] || f.kind} ${f.b > f.a ? `from ${fmt(f.a, 1)} to ${fmt(f.b, 1)} s` : `at ${fmt(f.a, 1)} s`}`)
+  .join(', ').replace(/, ([^,]*)$/, ' and $1'));
+put('tests.count', fmt(nTests));
 put('repo', REPO); put('blob', BLOB);
 put('pr.jamman', 'http://www.qnx.com/news/pr_4305_4.html');
 put('src.studer', 'https://www.reeltoreel.nl/studer/Public/Vista/4_SCore_Live_OperatingInstructions/SCore_Live_Op_0805.pdf');
@@ -315,6 +449,16 @@ const KIND_TXT = { kill: 'killed (SIGKILL)', hang: 'hung', garbage: 'returned ga
 T['faults.list'] = fault.episodes.faults.map((f) =>
   `<li><b>${esc(f.stage)}</b> ${esc(KIND_TXT[f.kind] || f.kind)} at ${esc(fmt(f.at, 1))} s<span>back in ${esc(fmt(f.handbackUs / 1000))} ms · ${esc(fmt(f.carried))} blocks carried by the spine</span></li>`).join('\n');
 
+// the time axis over the comparison strips: seconds, and where each fault starts
+{
+  const secs = cmp.same.report.seconds, step = secs > 20 ? 5 : 2, pos = (s) => ((s / secs) * 100).toFixed(3);
+  const MARK = { kill: 'killed', hang: 'hung', garbage: 'garbage' };
+  const ticks = [];
+  for (let s = 0; s <= secs + 1e-9; s += step) { const end = s + step > secs + 1e-9; ticks.push(`<span class="tk${end ? ' end' : ''}" style="left:${pos(s)}%">${esc(fmt(s))}${end ? '&nbsp;s' : ''}</span>`); }
+  T['cmp.axis'] = ticks.concat(cmpFaults.map((f) =>
+    `<span class="fm" style="left:${pos(f.a)}%"><b>${esc(f.stage)}</b><span> ${esc(MARK[f.kind] || f.kind)}</span></span>`)).join('');
+}
+
 function render(file, extra = {}) {
   const vals = { ...T, ...extra };
   return read(file).replace(/\{\{\{([a-zA-Z0-9_.]+)\}\}\}|\{\{([a-zA-Z0-9_.]+)\}\}/g, (_, raw, key) => {
@@ -330,16 +474,19 @@ const mk = (p) => fs.mkdirSync(p, { recursive: true });
 const out = (p, data) => { mk(path.dirname(path.join(DIST, p))); fs.writeFileSync(path.join(DIST, p), data); };
 const json = (o) => JSON.stringify(o);
 
-out('index.html', render(path.join(SRC, 'index.html'), { 'hero.data': json(hero).replace(/</g, '\\u003c') }));
+out('index.html', render(path.join(SRC, 'index.html'), {
+  'hero.data': json(hero).replace(/</g, '\\u003c'), 'cmp.data': json(cmpData).replace(/</g, '\\u003c') }));
 out('board/index.html', render(path.join(SRC, 'board.html'), { 'board.meta': json(meta).replace(/</g, '\\u003c') }));
 for (const dir of ['css', 'js']) for (const f of fs.readdirSync(path.join(SRC, dir))) out(`${dir}/${f}`, fs.readFileSync(path.join(SRC, dir, f)));
 out('favicon.svg', fs.readFileSync(path.join(SRC, 'favicon.svg')));
 out('audio/fault-run.mp3', fs.readFileSync(path.join(RUNS.fault, 'output.mp3')));
 out('audio/clean-run.mp3', fs.readFileSync(path.join(RUNS.clean, 'output.mp3')));
+for (const n of CMP) out(`audio/compare-${n}.mp3`, fs.readFileSync(path.join(CMP_DIR, n, 'output.mp3')));
 // On a static host there is no engine: /api/status answers with this (no cells), so the board
 // switches to replay without a failed request. The bridge serves its own /api/status first.
 out('api/status', json({ mode: 'replay', engine: null, cells: null }));
 out('data/hero.json', json(hero));
+out('data/compare.json', json({ ...cmpData, figures: cmpJson.runs, thresholds: CK, silent: Object.fromEntries(CMP.map((n) => [n, cmp[n].report.silent_blocks])) }));
 out('data/meta.json', json(meta));
 out('data/replay-fault.json', json(replayData(fault, 'fault', 'Fault run: amp killed, cab hung, reverb garbage')));
 out('data/replay-clean.json', json(replayData(clean, 'clean', 'Clean run: same riff, no faults injected')));
@@ -356,3 +503,4 @@ const size = (p) => fs.statSync(path.join(DIST, p)).size;
 console.log(`built ${rel(DIST)}: index.html ${fmt(size('index.html'))} B, board ${fmt(size('board/index.html'))} B, replay ${fmt(size('data/replay-fault.json'))} B`);
 console.log(`fault run: ${fault.episodes.faults.map((f) => `${f.stage} ${f.kind} @${f.at}s back in ${fmt(f.handbackUs / 1000)} ms`).join('; ')}; ${fault.episodes.stalls.length} stalls`);
 console.log(`clean run: ${clean.episodes.stalls.length} stalls; spine p50/p99 ${clean.derived.spineP50}/${clean.derived.spineP99} us`);
+console.log(`fallbacks: ${CMP.map((n) => `${n} ${cmpJson.runs[n].dropouts_in_fault_windows}+${cmpJson.runs[n].dropouts_elsewhere} dropouts, ${cmp[n].report.silent_blocks} silent`).join('; ')}; ${nTests} tests`);

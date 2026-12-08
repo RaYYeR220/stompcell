@@ -26,22 +26,31 @@ function expand(rle) {
 }
 const SETS = { A: { ...expand(RUN.rle), RMS: u8(RUN.rmsOut), RIN: u8(RUN.rmsIn), episodes: RUN.episodes, silent: RUN.silent } };
 if (RUN.B) SETS.B = { ...expand(RUN.B.rle), RMS: u8(RUN.B.rmsOut), RIN: u8(RUN.B.rmsIn), episodes: RUN.B.episodes, silent: RUN.B.silent };
+// C: the same faults recorded with the spine's copy switched off: a block the cell misses is played as nothing
+if (RUN.C) SETS.C = { ...expand(RUN.C.rle), RMS: u8(RUN.C.rmsOut), RIN: SETS.A.RIN, episodes: RUN.C.episodes, silent: RUN.C.silent, gap: true };
 let SET = SETS.A;
 const H = p => p & 3, RES = p => (p >> 2) & 7, KIL = p => (p >> 5) & 1, CAUSE = p => p >> 6;
 // gain of the cell in the mix: y = g*cell + (1-g)*fallback; any miss -> g = 0
 const gain = (p, g8) => { const h = H(p), r = RES(p); if (h === 0 && r === 0) return 1; if (h === 3 && r === 0) return g8 / XF; return 0; };
-// visitor faults replay the run's own episode of that kind (including its hand-back); a stall of the whole guest is not a fault
-const TPL = {};
-for (const e of SETS.A.episodes) if (e.kind !== 'stall' && !TPL[e.kind]) {
-  const k = STG.indexOf(e.stage), n = e.end - e.b0 + 1;
-  TPL[e.kind] = { pk: SETS.A.PK[k].slice(e.b0, e.b0 + n), g8: SETS.A.G8[k].slice(e.b0, e.b0 + n), from: e };
+// visitor faults replay the run's own episode of that kind (including its hand-back); a stall of the whole guest is not a fault.
+// Each run with faults has its own templates, so a fault injected without the copy replays the recorded run without it.
+function templates(S) {
+  const t = {};
+  for (const e of S.episodes) if (e.kind !== 'stall' && !t[e.kind]) {
+    const k = STG.indexOf(e.stage), n = e.end - e.b0 + 1;
+    t[e.kind] = { pk: S.PK[k].slice(e.b0, e.b0 + n), g8: S.G8[k].slice(e.b0, e.b0 + n), from: e };
+  }
+  return t;
 }
+const TPLS = { A: templates(SETS.A), B: {} };
+if (SETS.C) TPLS.C = templates(SETS.C);
+let TPL = TPLS.A;
 const hash = a => { let x = (a | 0) * 2654435761 >>> 0; x ^= x >>> 15; x = Math.imul(x, 2246822519) >>> 0; x ^= x >>> 13; return (x >>> 0) / 4294967296; };
 const bOf = A => ((A % NB) + NB) % NB;
 
 const E = {
   T: 0, A: -1, W: 0, speed: 500, maxS: 2000, slowOn: true, slow: false, sRef: 0,
-  cap: 1 << 14, tail: 0, n: 0, ov: [null, null, null, null, null], audio: null, aT0: 0, setName: 'A',
+  cap: 1 << 14, tail: 0, n: 0, ov: [null, null, null, null, null], audio: null, aT0: 0, setName: 'A', gap: false,
 };
 E.rA = new Int32Array(E.cap); E.rW = new Float64Array(E.cap); E.rP = new Uint8Array(E.cap * 5); E.rG = new Uint8Array(E.cap * 5);
 E.rR = new Uint8Array(E.cap); E.rS = new Uint8Array(E.cap);
@@ -123,7 +132,7 @@ E.userAt = (k, A) => { const o = E.ov[k]; return !!(o && A >= o.A0 && A < o.A0 +
 // A/B: swap the data set in place; blocks in flight are re-read so the switch is immediate and keeps position
 E.useSet = name => {
   if (!SETS[name] || E.setName === name) return;
-  E.setName = name; SET = SETS[name]; E.ov = [null, null, null, null, null];
+  E.setName = name; SET = SETS[name]; TPL = TPLS[name] || {}; E.gap = !!SET.gap; E.ov = [null, null, null, null, null];
   for (let m = 0; m < E.n; m++) { const i = (E.tail + m) & (E.cap - 1); E.fill(i, E.rA[i]); }
 };
 E.playAudio = (el, t) => { E.aT0 = E.loopBase(); E.audio = el; el.currentTime = t; E.reset(E.aT0 + t + E.lead()); };
@@ -135,6 +144,14 @@ const fmtN = n => Math.round(n).toLocaleString('en-US');
 function captionFor(k, p, A, user) {
   const n = STG[k], h = H(p), r = RES(p), c = CAUSE(p), t = user ? '' : `t ${fmtT(A)} s · `, fb = FB[k];
   if (h === 0 && r === 0) return null;
+  if (E.gap) {   // no copy: whatever put the cell out, its blocks are lost until it is back
+    if (h === 3 && r === 0) return `${t}cell-${n} back · its sound returns over ${XF} blocks`;
+    if (KIL(p)) return `${t}cell-${n} still stuck · the spine kills it and starts a new process · no copy, silence`;
+    if (h === 2) return `${t}cell-${n} gone · no copy in the spine · its blocks drop out`;
+    if (c === 3) return `${t}cell-${n} returns garbage · benched · no copy, silence`;
+    if (c === 1) return `${t}cell-${n} late · no copy in the spine · the block drops out`;
+    return null;
+  }
   if (h === 3 && r === 0) return `${t}cell-${n} back · mixed in over ${XF} blocks`;
   if (h === 3) return `${t}cell-${n} answers again · ${fb} still carries`;
   if (KIL(p)) return `${t}cell-${n} still stuck after its bench · the spine kills it and starts a new process · ${fb} carries`;

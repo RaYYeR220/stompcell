@@ -28,24 +28,25 @@
     <h1 class="in d1"><span>{{k.Stages}} processes.</span><span>Zero dropouts.</span></h1>
     <p class="sub in d2">Stompcell is an open-source neural guitar amp for QNX&nbsp;{{qnx}}. <span class="x">Each effect runs in its own process. </span>When one crashes, hangs or returns garbage, a warm copy in the spine plays that same {{k.periodMs}}&nbsp;ms block.</p>
     <div class="cta in d3"><button class="btn pri" id="play"><i></i><span>Hear the crash</span></button><a class="btn" href="/board/">Open the board</a></div>
-    <p class="src in d4" id="srcline"><span class="dot"></span><span id="src">{{src}}</span><span>· <b>{{run.blocks}}</b> blocks · <b>{{run.silent}}</b> silent</span></p>
+    <p class="src in d4" id="srcline"><span class="dot"></span><span id="src">{{src}}</span><span>· <b>{{run.blocks}}</b> blocks · <b id="srcSilent">{{run.silent}}</b> silent</span></p>
   </div>
   <div class="cells" id="cells"></div>
   <div class="tip" id="tip" role="tooltip"></div>
   <div class="dock in d4" id="dock"><div class="in2">
-    <p class="legend"><span><i></i>white dot = a cell process serving the block</span><span><i class="a"></i>amber = the spine's warm copy (same capture) serving it</span><span>1 dot = 1 block ({{k.periodMs}} ms)</span></p>
+    <p class="legend"><span><i></i>white dot = a cell process serving the block</span><span id="lgCopy"><i class="a"></i>amber = the spine's warm copy (same capture) serving it</span><span>1 dot = 1 block ({{k.periodMs}} ms)</span></p>
     <div class="ctl">
       <div class="seg" role="group" aria-label="Fault to inject when you click a cell" id="faults"><span class="lb">Inject</span><button data-f="kill" aria-pressed="true">Kill</button><button data-f="hang" aria-pressed="false">Hang</button><button data-f="garbage" aria-pressed="false">Garbage</button></div>
       <div class="tl" id="tl" role="slider" tabindex="0" aria-label="Position in the run" aria-valuemin="0" aria-valuemax="{{run.seconds}}" aria-valuenow="0" aria-valuetext="0.0 s">
         <div class="ticks"></div><div class="track"></div><div id="spans"></div><div class="none">same riff, no faults injected: every block served by its cell</div><i class="ph" id="ph"></i>
       </div>
       <div class="right"><span class="time" id="time">0.000 s</span>
-        <div class="seg ab" role="group" aria-label="Which run" id="ab"><button data-s="A" aria-pressed="true">With crash</button><button data-s="B" aria-pressed="false">No crash</button></div></div>
+        <div class="seg ab" role="group" aria-label="Which run" id="ab"><button data-s="A" aria-pressed="true">With crash</button><button data-s="B" aria-pressed="false">No crash</button><button data-s="C" aria-pressed="false" title="The same faults, recorded with the spine's copy switched off: a block the cell misses plays nothing"><span class="lg">Crash, no copy</span><span class="sm">No copy</span></button></div></div>
     </div>
   </div></div>
   <p class="sr" aria-live="polite" id="live"></p>
   <audio id="audA" src="/audio/fault-run.mp3" preload="auto"></audio>
   <audio id="audB" src="/audio/clean-run.mp3" preload="auto"></audio>
+  <audio id="audC" src="/audio/compare-mute.mp3" preload="auto"></audio>
 </section>
 
 <section class="sec" id="how" aria-labelledby="how-h">
@@ -68,6 +69,51 @@
       <div class="fig"><span class="a">amp back {{fault.kill.handbackMs}} ms after SIGKILL</span><span>cab back {{fault.hang.handbackMs}} ms after a hang</span></div>
     </div>
   </div>
+</section>
+
+<section class="sec" id="worth" aria-labelledby="worth-h">
+  <p class="kick">What the copy is worth</p>
+  <h2 id="worth-h">Same riff, same three faults. Only the warm copy has no dropouts.</h2>
+  <p class="lede">Recorded on QNX&nbsp;{{qnx}} three times, {{cmp.seconds}}&nbsp;s each: {{cmp.faults}}. Only the fallback changes: what plays a block the failed stage misses. Press play, then switch rows; the position carries over.</p>
+  <div class="cmp" id="cmp">
+    <p class="cmp-key" aria-hidden="true"><span><i class="k-ref"></i>the same riff with no faults</span><span><i class="k-cp"></i>the warm copy carried a stage</span><span><i class="k-drop"></i>dropout</span><span><i class="k-win"></i>fault windows, {{cmp.windowS}}&nbsp;s</span></p>
+    <div class="cmp-head" aria-hidden="true">
+      <div class="cmp-axis">{{{cmp.axis}}}</div>
+      <span class="h1">Dropouts in the fault windows</span><span class="h2">Worst {{cmp.dipMs}}&nbsp;ms dip</span><span class="h3">Match to the fault&#8209;free sound</span>
+    </div>
+    <div class="cmp-row" data-run="same">
+      <button class="cmp-play" type="button" aria-label="Play the run with the warm copy"><i></i></button>
+      <div class="cmp-name"><b><i class="dot"></i>Stompcell</b><span>warm copy of the same stage, in the spine</span></div>
+      <div class="cmp-strip"><canvas role="img" aria-label="Output level over {{cmp.seconds}} s with the warm copy: {{cmp.same.all}} dropouts"></canvas></div>
+      <dl class="cmp-figs">
+        <div class="f1"><dt>Dropouts in the fault windows</dt><dd class="big">{{cmp.same.in}}</dd><dd class="else">+{{cmp.same.else}} elsewhere</dd></div>
+        <div class="f2"><dt>Worst {{cmp.dipMs}}&nbsp;ms dip</dt><dd>{{cmp.same.dip}}</dd></div>
+        <div class="f3"><dt>Match to the fault&#8209;free sound</dt><dd>{{cmp.same.match}}</dd></div>
+      </dl>
+    </div>
+    <div class="cmp-row" data-run="dry">
+      <button class="cmp-play" type="button" aria-label="Play the run with a dry bypass"><i></i></button>
+      <div class="cmp-name"><b>Dry bypass</b><span>skips the failed stage: its input passes through</span></div>
+      <div class="cmp-strip"><canvas role="img" aria-label="Output level over {{cmp.seconds}} s with a dry bypass: {{cmp.dry.all}} dropouts"></canvas></div>
+      <dl class="cmp-figs">
+        <div class="f1"><dt>Dropouts in the fault windows</dt><dd class="big">{{cmp.dry.in}}</dd><dd class="else">+{{cmp.dry.else}} elsewhere</dd></div>
+        <div class="f2"><dt>Worst {{cmp.dipMs}}&nbsp;ms dip</dt><dd>{{cmp.dry.dip}}</dd></div>
+        <div class="f3"><dt>Match to the fault&#8209;free sound</dt><dd>{{cmp.dry.match}}</dd></div>
+      </dl>
+    </div>
+    <div class="cmp-row" data-run="mute">
+      <button class="cmp-play" type="button" aria-label="Play the run with no fallback"><i></i></button>
+      <div class="cmp-name"><b>Nothing</b><span>no fallback, the failed stage plays silence</span></div>
+      <div class="cmp-strip"><canvas role="img" aria-label="Output level over {{cmp.seconds}} s with no fallback: {{cmp.mute.all}} dropouts"></canvas></div>
+      <dl class="cmp-figs">
+        <div class="f1"><dt>Dropouts in the fault windows</dt><dd class="big">{{cmp.mute.in}}</dd><dd class="else">+{{cmp.mute.else}} elsewhere</dd></div>
+        <div class="f2"><dt>Worst {{cmp.dipMs}}&nbsp;ms dip</dt><dd>{{cmp.mute.dip}}</dd></div>
+        <div class="f3"><dt>Match to the fault&#8209;free sound</dt><dd>{{cmp.mute.match}}</dd></div>
+      </dl>
+    </div>
+    <div class="cmp-tip" id="cmpTip" role="tooltip"></div>
+  </div>
+  <p class="cmp-note">A dropout is a {{k.periodMs}}&nbsp;ms block at least {{cmp.dropDb}}&nbsp;dB quieter than the same block of a render with no faults; a fault window runs from a fault to {{cmp.afterS}}&nbsp;s after it. Dropouts elsewhere are the virtual machine's own stalls: late blocks, which the warm copy covers too. Match compares each run with the fault-free sound over the fault windows (signal to difference; higher is closer).</p>
 </section>
 
 <section class="sec" id="why" aria-labelledby="why-h">
@@ -147,7 +193,7 @@
     <div class="mark" aria-hidden="true">i</div>
     <div>
       <p><strong>Measured in a virtual machine, not on audio hardware.</strong> QNX {{qnx}} runs in QEMU with KVM on a Windows PC under WSL2, so the virtualization is nested, and the guest sometimes stops as a whole. The spine's wake-up was {{run.wakeP50}}&nbsp;µs late at the median and {{run.wakeMaxMs}}&nbsp;ms late at worst. {{run.overruns}} blocks finished past their {{k.periodUs}}&nbsp;µs period; in {{run.overrunsByWake}} of them the work after the wake-up still fit.</p>
-      <p>In {{run.stallsWord}} {{run.stallsNoun}}, several cells missed {{k.misses}} blocks running and were benched together; the spine's copies carried those blocks too. Late results cluster around these stalls: {{run.lateNearPct}}% fall within 50&nbsp;ms of a spine overrun. The same riff with no faults injected: {{clean.silent}} silent blocks, {{clean.stallsWord}} {{clean.stallsNoun}}, spine median {{clean.spineP50}}&nbsp;µs.</p>
+      <p>In {{run.stallsWord}} {{run.stallsNoun}}, several cells missed {{k.misses}} blocks running and were benched together; the spine's copies carried those blocks too. Late results cluster around these stalls: {{run.lateNearPct}}% fall within {{k.nearMs}}&nbsp;ms of a spine overrun. The same riff with no faults injected: {{clean.silent}} silent blocks, {{clean.stallsWord}} {{clean.stallsNoun}}, spine median {{clean.spineP50}}&nbsp;µs.</p>
     </div>
   </div>
 </section>
@@ -163,10 +209,12 @@
     <ol class="steps">
       <li><div><p>Build for QNX {{qnx}} with the SDP environment sourced.</p><div class="term"><b>$ </b><em>cmake -B build-qnx -DCMAKE_TOOLCHAIN_FILE=cmake/qnx-x86_64.cmake</em>
 <b>$ </b><em>cmake --build build-qnx</em></div></div></li>
-      <li><div><p>Build this site; the image serves it on port 8080.</p><div class="term"><b>$ </b><em>node web/build.mjs</em></div></div></li>
+      <li><div><p>Build this site; the image serves it on port {{k.port}}.</p><div class="term"><b>$ </b><em>node web/build.mjs</em></div></div></li>
       <li><div><p>Make the image ({{k.tickKHz}}&nbsp;kHz tick, engine started by slm) and boot it.</p><div class="term"><b>$ </b><em>scripts/make-image.sh ~/stompcell-image build-qnx</em>
 <b>$ </b><em>scripts/qemu-run.sh ~/stompcell-image</em></div></div></li>
-      <li><div><p>Open <code>http://localhost:8080/board/</code>. Without a running engine, the board plays back the recorded run.</p></div></li>
+      <li><div><p>Open <code>http://localhost:{{k.port}}/board/</code>. Without a running engine, the board plays back the recorded run.</p></div></li>
+      <li><div><p>Run the {{tests.count}} tests on the host, no QNX needed. The same tests are in the image, in <code>/data/stompcell/tests</code>.</p><div class="term"><b>$ </b><em>cmake -S . -B build/host &amp;&amp; cmake --build build/host</em>
+<b>$ </b><em>ctest --test-dir build/host</em></div></div></li>
     </ol>
   </div>
 </section>
@@ -174,7 +222,9 @@
 <footer class="foot"><span>Stompcell · MIT licensed · built for QNX {{qnx}} · measured in QEMU, not on hardware</span><nav aria-label="Footer"><a href="/board/">Board</a><a href="{{repo}}">GitHub</a><a href="#numbers">Numbers</a></nav></footer>
 
 <script id="run-data" type="application/json">{{{hero.data}}}</script>
+<script id="cmp-data" type="application/json">{{{cmp.data}}}</script>
 <script src="/js/engine.js" defer></script>
 <script src="/js/hero.js" defer></script>
+<script src="/js/compare.js" defer></script>
 </body>
 </html>
