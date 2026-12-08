@@ -1,0 +1,16 @@
+# Sparkling clean: Fender Deluxe Reverb capture, Celestion cab, room reverb
+name = clean
+capture = deluxe
+ir = celestion
+gate.open_db = -62
+gate.close_db = -72
+amp.input_db = 0
+amp.output_db = -18
+cab.taps = 4096
+delay.ms = 420
+delay.feedback = 0.25
+delay.mix = 0.12
+reverb.size = 0.6
+reverb.damp = 0.4
+reverb.mix = 0.22
+out.db = 0

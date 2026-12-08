@@ -1,0 +1,16 @@
+# Singing lead: boosted 5153 capture, Celestion cab, long delay
+name = lead
+capture = 5153
+ir = celestion
+gate.open_db = -55
+gate.close_db = -65
+amp.input_db = 3
+amp.output_db = 0
+cab.taps = 4096
+delay.ms = 460
+delay.feedback = 0.35
+delay.mix = 0.2
+reverb.size = 0.7
+reverb.damp = 0.5
+reverb.mix = 0.2
+out.db = -3

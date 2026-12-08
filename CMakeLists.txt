@@ -44,10 +44,21 @@ add_library(sc_dsp STATIC
   dsp/safety.c
   dsp/util.c
   core/fsm.c
-  core/conductor.c)
+  core/conductor.c
+  core/wav.c
+  core/preset.c
+  core/stages.c
+  core/chain.c
+  core/render.c)
 target_include_directories(sc_dsp PUBLIC include)
 target_link_libraries(sc_dsp PUBLIC sc_nam_a2 sc_kissfft m)
 target_compile_options(sc_dsp PRIVATE ${SC_WARN})
+
+if(SC_BUILD_TOOLS)
+  add_executable(sc-render tools/render.c)
+  target_link_libraries(sc-render PRIVATE sc_dsp)
+  target_compile_options(sc-render PRIVATE ${SC_WARN})
+endif()
 
 if(SC_BUILD_TESTS)
   enable_testing()
@@ -63,4 +74,5 @@ if(SC_BUILD_TESTS)
   sc_test(amp)
   sc_test(dsp)
   sc_test(conductor tests/sim_cells.c)
+  sc_test(render)
 endif()

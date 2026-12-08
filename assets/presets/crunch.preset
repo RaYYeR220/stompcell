@@ -1,0 +1,16 @@
+# Classic crunch: JCM800 capture, Mesa cab, short slap
+name = crunch
+capture = jcm
+ir = mesa
+gate.open_db = -58
+gate.close_db = -68
+amp.input_db = 6
+amp.output_db = 0
+cab.taps = 4096
+delay.ms = 140
+delay.feedback = 0.15
+delay.mix = 0.1
+reverb.size = 0.4
+reverb.damp = 0.5
+reverb.mix = 0.12
+out.db = -1
