@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stompcell · the board</title>
+<meta name="description" content="The Stompcell board: five cell processes and the spine on QNX {{qnx}}, live from a running engine or replayed from a recorded run.">
+<meta name="theme-color" content="#0b0d0a">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Geist:wght@400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/board.css">
+</head>
+<body>
+<div class="grain"></div>
+<nav class="top" aria-label="Main">
+  <a class="brand" href="/"><svg width="22" height="14" viewBox="0 0 22 14" aria-hidden="true"><g fill="#eceee8"><circle cx="2" cy="4" r="1.6"/><circle cx="6.5" cy="8.5" r="1.6"/><circle cx="11" cy="10" r="1.6"/><circle cx="15.5" cy="8.5" r="1.6"/><circle cx="20" cy="4" r="1.6"/></g><circle cx="11" cy="13" r="1" fill="#ffb020"/></svg>Stompcell</a>
+  <div class="links"><a href="/#how">How it works</a><a href="/#numbers">Numbers</a><a href="/board/" aria-current="page">Board</a></div>
+  <a class="gh" href="{{repo}}">GitHub</a>
+</nav>
+
+<main class="wrap">
+  <header class="bhead">
+    <div>
+      <h1>The board</h1>
+      <p class="bsub" id="bsub">{{k.Stages}} cell processes and the spine, block by block.</p>
+    </div>
+    <div class="mode" id="mode" data-mode="wait" role="status"><i></i><span id="modeTxt">Looking for a running engine…</span></div>
+  </header>
+
+  <section class="spine" aria-label="Spine">
+    <div class="kv"><span>Mode</span><b id="sMode">…</b></div>
+    <div class="kv"><span>Block</span><b id="sBlock">…</b></div>
+    <div class="kv"><span>Silent blocks</span><b id="sSilent" class="a">…</b></div>
+    <div class="kv"><span>Spine past {{k.periodUs}} µs</span><b id="sOver">…</b></div>
+    <div class="kv"><span>Spine max</span><b id="sMax">…</b></div>
+    <div class="kv"><span>Spine pid</span><b id="sPid">…</b></div>
+    <div class="kv"><span>Preset</span><b id="sPreset">…</b></div>
+  </section>
+
+  <section class="chain" aria-label="Cells and the spine's warm copies">
+    <div class="lanes" id="lanes"></div>
+    <p class="hint" id="hint"></p>
+  </section>
+
+  <section class="lower">
+    <div class="panel scope-p">
+      <div class="phead"><h2>Output</h2><span class="note" id="scopeNote">last 1.5 s · amber where the spine carried a stage</span></div>
+      <canvas id="scope" aria-label="Output level over the last 1.5 seconds" role="img"></canvas>
+      <div class="transport">
+        <button class="btn pri" id="bplay"><i></i><span>Listen</span></button>
+        <div class="btl" id="btl" role="slider" tabindex="0" aria-label="Position in the recorded run" aria-valuemin="0" aria-valuemax="{{run.seconds}}" aria-valuenow="0"><div class="track"></div><div id="bspans"></div><i class="ph" id="bph"></i></div>
+        <span class="time" id="btime"></span>
+        <div class="seg" role="group" aria-label="Recorded run" id="brun"><button data-run="fault" aria-pressed="true">Fault run</button><button data-run="clean" aria-pressed="false">Clean run</button></div>
+      </div>
+    </div>
+    <div class="panel params-p">
+      <div class="phead"><h2>Parameters</h2><span class="note" id="paramNote"></span></div>
+      <div id="params"></div>
+    </div>
+    <div class="panel log-p">
+      <div class="phead"><h2>Events</h2><span class="note" id="logNote"></span></div>
+      <ol class="log" id="log" aria-live="polite"></ol>
+    </div>
+  </section>
+</main>
+
+<footer class="foot"><span>Stompcell · QNX {{qnx}} · replays are recorded in QEMU, not on hardware</span><nav aria-label="Footer"><a href="/">Home</a><a href="{{repo}}">GitHub</a></nav></footer>
+<audio id="baud" preload="none"></audio>
+<script id="board-meta" type="application/json">{{{board.meta}}}</script>
+<script src="/js/board.js" defer></script>
+</body>
+</html>

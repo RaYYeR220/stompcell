@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stompcell · a guitar rig that survives its own crashes</title>
+<meta name="description" content="Stompcell is an open-source neural guitar amp and effects engine for QNX {{qnx}}. Every effect runs in its own process; when one crashes, hangs or returns garbage, the spine plays a warm copy of the same tone for that {{k.periodMs}} ms block.">
+<meta property="og:title" content="Stompcell · {{k.Stages}} processes. Zero dropouts.">
+<meta property="og:description" content="An open-source neural guitar amp for QNX {{qnx}}. Each effect is its own process; a warm copy in the spine covers any block a cell misses.">
+<meta name="theme-color" content="#0b0d0a">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Geist:wght@400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/landing.css">
+</head>
+<body>
+<div class="grain"></div>
+<section class="hero" id="hero">
+  <canvas id="cv" aria-hidden="true"></canvas>
+  <nav class="top" aria-label="Main">
+    <a class="brand" href="/"><svg width="22" height="14" viewBox="0 0 22 14" aria-hidden="true"><g fill="#eceee8"><circle cx="2" cy="4" r="1.6"/><circle cx="6.5" cy="8.5" r="1.6"/><circle cx="11" cy="10" r="1.6"/><circle cx="15.5" cy="8.5" r="1.6"/><circle cx="20" cy="4" r="1.6"/></g><circle cx="11" cy="13" r="1" fill="#ffb020"/></svg>Stompcell</a>
+    <div class="links"><a href="#how">How it works</a><a href="#why">Why QNX</a><a href="#numbers">Numbers</a><a href="#run">Run it</a><a href="/board/">Board</a></div>
+    <a class="gh" href="{{repo}}">GitHub</a>
+  </nav>
+  <div class="copy" id="copy">
+    <h1 class="in d1"><span>{{k.Stages}} processes.</span><span>Zero dropouts.</span></h1>
+    <p class="sub in d2">Stompcell is an open-source neural guitar amp for QNX&nbsp;{{qnx}}. <span class="x">Each effect runs in its own process. </span>When one crashes, hangs or returns garbage, a warm copy in the spine plays that same {{k.periodMs}}&nbsp;ms block.</p>
+    <div class="cta in d3"><button class="btn pri" id="play"><i></i><span>Hear the crash</span></button><a class="btn" href="/board/">Open the board</a></div>
+    <p class="src in d4" id="srcline"><span class="dot"></span><span id="src">{{src}}</span><span>· <b>{{run.blocks}}</b> blocks · <b>{{run.silent}}</b> silent</span></p>
+  </div>
+  <div class="cells" id="cells"></div>
+  <div class="tip" id="tip" role="tooltip"></div>
+  <div class="dock in d4" id="dock"><div class="in2">
+    <p class="legend"><span><i></i>white dot = a cell process serving the block</span><span><i class="a"></i>amber = the spine's warm copy (same capture) serving it</span><span>1 dot = 1 block ({{k.periodMs}} ms)</span></p>
+    <div class="ctl">
+      <div class="seg" role="group" aria-label="Fault to inject when you click a cell" id="faults"><span class="lb">Inject</span><button data-f="kill" aria-pressed="true">Kill</button><button data-f="hang" aria-pressed="false">Hang</button><button data-f="garbage" aria-pressed="false">Garbage</button></div>
+      <div class="tl" id="tl" role="slider" tabindex="0" aria-label="Position in the run" aria-valuemin="0" aria-valuemax="{{run.seconds}}" aria-valuenow="0" aria-valuetext="0.0 s">
+        <div class="ticks"></div><div class="track"></div><div id="spans"></div><div class="none">same riff, no faults injected: every block served by its cell</div><i class="ph" id="ph"></i>
+      </div>
+      <div class="right"><span class="time" id="time">0.000 s</span>
+        <div class="seg ab" role="group" aria-label="Which run" id="ab"><button data-s="A" aria-pressed="true">With crash</button><button data-s="B" aria-pressed="false">No crash</button></div></div>
+    </div>
+  </div></div>
+  <p class="sr" aria-live="polite" id="live"></p>
+  <audio id="audA" src="/audio/fault-run.mp3" preload="auto"></audio>
+  <audio id="audB" src="/audio/clean-run.mp3" preload="auto"></audio>
+</section>
+
+<section class="sec" id="how" aria-labelledby="how-h">
+  <p class="kick">How it works</p>
+  <h2 id="how-h">Every stomp in its own process, with a warm copy standing by.</h2>
+  <div class="verbs">
+    <div>
+      <div class="n">01</div><h3>Isolate</h3>
+      <p>Gate, amp, cab, delay and reverb each run as their own QNX process, a cell. Every {{k.periodMs}}&nbsp;ms the spine hands each cell its {{k.block}}-sample block by message passing: the cell sends, stays reply-blocked, and its next block arrives in the reply.</p>
+      <div class="fig"><span>gate <b>{{budget.gate}}</b> µs</span><span>amp <b>{{budget.amp}}</b></span><span>cab <b>{{budget.cab}}</b></span><span>delay <b>{{budget.delay}}</b></span><span>reverb <b>{{budget.reverb}}</b></span><span>chain <b>{{k.deadlineUs}}</b> of {{k.periodUs}} µs</span></div>
+    </div>
+    <div>
+      <div class="n">02</div><h3>Carry</h3>
+      <p>The spine keeps a fallback of the same tone warm for every stage: the A2-Lite version of the same capture for the amp, a {{k.firTaps}}-tap FIR of the same impulse response for the cab, the same gate, and dry for delay and reverb.</p>
+      <p>If a cell is late, gone (<code>_PULSE_CODE_DISCONNECT</code>) or answers with NaN, the fallback plays that block. The audience hears the amp, not the hole.</p>
+    </div>
+    <div>
+      <div class="n">03</div><h3>Hand back</h3>
+      <p>A cell that misses {{k.misses}} blocks running goes on the bench for {{k.bench}} blocks ({{k.benchMs}}&nbsp;ms). If it is still stuck, the spine kills it and starts a new process. When the cell answers again, it is crossfaded back in over {{k.xfade}} blocks.</p>
+      <div class="fig"><span class="a">amp back {{fault.kill.handbackMs}} ms after SIGKILL</span><span>cab back {{fault.hang.handbackMs}} ms after a hang</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="why" aria-labelledby="why-h">
+  <div class="why">
+    <div>
+      <p class="kick">Why a real-time OS</p>
+      <h2 id="why-h">On stage, a late block is a click.</h2>
+    </div>
+    <div class="body">
+      <p>A guitar rig gets <strong>{{k.periodMs}}&nbsp;ms</strong> to turn {{k.block}} samples into sound, {{k.bps}} times a second, for the whole show. Miss one deadline and the room hears it. A separate process for every effect only makes sense if handing a block across is cheap and the scheduler keeps its promise every single block.</p>
+      <p>QNX ships those pieces as plain OS primitives. <strong>Message passing</strong> hands a block to a cell as a direct context switch. <strong>Sporadic scheduling</strong> caps each cell's CPU time, so a hung effect cannot starve the next one. A <strong>resource manager</strong> turns every knob and every cell into a file. A process that dies arrives as a <strong>pulse</strong> on the spine's channel, in time to cover that block and start a new one.</p>
+      <div class="heritage">
+        <h3>Audio gear has run on QNX before</h3>
+        <ul>
+          <li>DigiTech chose the QNX Neutrino RTOS for its JamMan Solo, Stereo and Delay looper pedals (<a href="{{pr.jamman}}">QNX press release, August 2010</a>).</li>
+          <li>Studer's SCore Live, the DSP core of its Vista and OnAir&nbsp;3000 broadcast consoles, boots its bridge card from a QNX image (<a href="{{src.studer}}">Studer product information, May 2008</a>).</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="qnx" aria-labelledby="qnx-h">
+  <p class="kick">What QNX does here</p>
+  <h2 id="qnx-h">Each guarantee is an OS feature, and a few lines you can read.</h2>
+  <ul class="map">
+    <li><h3>Message passing</h3>
+      <p>A cell sends its finished block and stays reply-blocked; the spine's reply is its next block. Cells share the spine's core, so every hand-over is a direct context switch.</p>
+      <div class="at"><a href="{{blob}}/qnx/spine/rt.c">qnx/spine/rt.c <i>reply_go() · rt_wait()</i></a><a href="{{blob}}/qnx/cell/cell.c">qnx/cell/cell.c <i>MsgSend()</i></a></div></li>
+    <li><h3>Disconnect pulses</h3>
+      <p>The spine's channel is created with <code>_NTO_CHF_DISCONNECT</code>. A cell that dies arrives as <code>_PULSE_CODE_DISCONNECT</code>, and its block goes to the fallback.</p>
+      <div class="at"><a href="{{blob}}/qnx/spine/rt.c">qnx/spine/rt.c <i>handle()</i></a></div></li>
+    <li><h3>Sporadic scheduling</h3>
+      <p>Each cell runs <code>SCHED_SPORADIC</code> with its stage budget. Once the budget is spent it drops to a low priority until the next block. The kernel enforces this, not our code.</p>
+      <div class="at"><a href="{{blob}}/qnx/cell/cell.c">qnx/cell/cell.c <i>set_sporadic()</i></a></div></li>
+    <li><h3>Process restart</h3>
+      <p>A cell that has held a block for {{k.hangMs}}&nbsp;ms gets <code>SIGKILL</code>. The spine's admin thread starts a new one with <code>posix_spawn</code>; it announces itself and is crossfaded back in.</p>
+      <div class="at"><a href="{{blob}}/qnx/spine/rt.c">qnx/spine/rt.c <i>rt_kill()</i></a><a href="{{blob}}/qnx/spine/admin.c">qnx/spine/admin.c <i>spawn_cell()</i></a></div></li>
+    <li><h3>Resource manager</h3>
+      <div><p><code>stompcell-ctl</code> publishes <code>/dev/stompcell</code>: parameters, cells and status are files, served by their own process, so nothing they do can stop the audio.</p>
+      <div class="term"><b>$ </b><em>echo 0.3 &gt; /dev/stompcell/param/reverb.mix</em>
+<b>$ </b><em>echo kill &gt; /dev/stompcell/cell/amp</em>
+<b>$ </b><em>cat /dev/stompcell/status</em></div></div>
+      <div class="at"><a href="{{blob}}/qnx/ctl/ctl.c">qnx/ctl/ctl.c <i>io_read() · io_write()</i></a></div></li>
+    <li><h3>Boot into the engine</h3>
+      <p><code>slm</code> starts the spine, <code>stompcell-ctl</code> and the HTTP bridge at boot. <code>procnto -C {{k.tickHz}}</code> raises the system tick to {{k.tickKHz}}&nbsp;kHz, finer than one block.</p>
+      <div class="at"><a href="{{blob}}/image/slm.custom">image/slm.custom</a><a href="{{blob}}/scripts/make-image.sh">scripts/make-image.sh</a></div></li>
+    <li><h3>Timer probe</h3>
+      <p><code>sc-timerprobe</code> measures how late a {{k.periodUs}}&nbsp;µs periodic wake-up and a receive timeout actually fire on the target, before you trust its clock.</p>
+      <div class="at"><a href="{{blob}}/qnx/tools/timerprobe.c">qnx/tools/timerprobe.c</a></div></li>
+  </ul>
+</section>
+
+<section class="sec" id="numbers" aria-labelledby="num-h">
+  <p class="kick">The numbers</p>
+  <h2 id="num-h">One recorded run on QNX {{qnx}}, block by block.</h2>
+  <p class="lede">The same {{run.seconds}}-second riff through the whole chain, with {{run.faults}} faults injected into live cell processes. Every figure below is computed from that run's report and its per-block trace.</p>
+  <div class="stats">
+    <div><div class="v">{{run.blocks}}</div><div class="l">blocks of {{k.block}} samples<span>{{run.seconds}} s at {{k.rateKHz}} kHz</span></div></div>
+    <div><div class="v a">{{run.silent}}</div><div class="l">silent blocks<span>{{run.anyCarried}} blocks had a stage carried by the spine</span></div></div>
+    <div><div class="v">{{run.handedBack}}<small>of {{run.faults}}</small></div><div class="l">faulted cells handed back<span>kill, hang, garbage</span></div></div>
+    <div><div class="v">{{run.spineP50}}<small>µs</small></div><div class="l">spine time per block, median<span>p99 {{run.spineP99}} µs · period {{k.periodUs}} µs</span></div></div>
+  </div>
+  <ul class="faults">
+{{{faults.list}}}
+  </ul>
+  <div class="tablewrap">
+    <table>
+      <caption>Per cell, fault run. Round trip is the spine's view: block handed over to result back.</caption>
+      <thead><tr><th scope="col">Cell</th><th scope="col">Budget µs</th><th scope="col">OK</th><th scope="col">Late</th><th scope="col">Dead</th><th scope="col">Garbage</th><th scope="col">Benched</th><th scope="col">Kills</th><th scope="col">Processes</th><th scope="col">Round trip p50 · p99 µs</th><th scope="col">Carried by spine</th></tr></thead>
+      <tbody>
+{{{table.rows}}}
+      </tbody>
+    </table>
+  </div>
+  <div class="honest">
+    <div class="mark" aria-hidden="true">i</div>
+    <div>
+      <p><strong>Measured in a virtual machine, not on audio hardware.</strong> QNX {{qnx}} runs in QEMU with KVM on a Windows PC under WSL2, so the virtualization is nested, and the guest sometimes stops as a whole. The spine's wake-up was {{run.wakeP50}}&nbsp;µs late at the median and {{run.wakeMaxMs}}&nbsp;ms late at worst. {{run.overruns}} blocks finished past their {{k.periodUs}}&nbsp;µs period; in {{run.overrunsByWake}} of them the work after the wake-up still fit.</p>
+      <p>In {{run.stallsWord}} {{run.stallsNoun}}, several cells missed {{k.misses}} blocks running and were benched together; the spine's copies carried those blocks too. Late results cluster around these stalls: {{run.lateNearPct}}% fall within 50&nbsp;ms of a spine overrun. The same riff with no faults injected: {{clean.silent}} silent blocks, {{clean.stallsWord}} {{clean.stallsNoun}}, spine median {{clean.spineP50}}&nbsp;µs.</p>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="run" aria-labelledby="run-h">
+  <div class="run">
+    <div>
+      <p class="kick">Run it yourself</p>
+      <h2 id="run-h">Boot the image, open the board.</h2>
+      <p class="lede">The QEMU image boots straight into the engine. Open the board in your browser and kill a cell while it plays.</p>
+      <div class="cta2"><a class="btn pri" href="{{repo}}#readme">Read the README</a><a class="btn" href="/board/">Open the board</a></div>
+    </div>
+    <ol class="steps">
+      <li><div><p>Build for QNX {{qnx}} with the SDP environment sourced.</p><div class="term"><b>$ </b><em>cmake -B build-qnx -DCMAKE_TOOLCHAIN_FILE=cmake/qnx-x86_64.cmake</em>
+<b>$ </b><em>cmake --build build-qnx</em></div></div></li>
+      <li><div><p>Build this site; the image serves it on port 8080.</p><div class="term"><b>$ </b><em>node web/build.mjs</em></div></div></li>
+      <li><div><p>Make the image ({{k.tickKHz}}&nbsp;kHz tick, engine started by slm) and boot it.</p><div class="term"><b>$ </b><em>scripts/make-image.sh ~/stompcell-image build-qnx</em>
+<b>$ </b><em>scripts/qemu-run.sh ~/stompcell-image</em></div></div></li>
+      <li><div><p>Open <code>http://localhost:8080/board/</code>. Without a running engine, the board plays back the recorded run.</p></div></li>
+    </ol>
+  </div>
+</section>
+
+<footer class="foot"><span>Stompcell · MIT licensed · built for QNX {{qnx}} · measured in QEMU, not on hardware</span><nav aria-label="Footer"><a href="/board/">Board</a><a href="{{repo}}">GitHub</a><a href="#numbers">Numbers</a></nav></footer>
+
+<script id="run-data" type="application/json">{{{hero.data}}}</script>
+<script src="/js/engine.js" defer></script>
+<script src="/js/hero.js" defer></script>
+</body>
+</html>

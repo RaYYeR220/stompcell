@@ -25,7 +25,8 @@ KEY_RE = re.compile(r"^[a-z]+(\.[a-z_]+)?$")
 CELL_CMDS = {"kill", "crash", "hang", "late", "garbage", "heal"}
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css",
          ".svg": "image/svg+xml", ".json": "application/json", ".wav": "audio/wav",
-         ".woff2": "font/woff2", ".png": "image/png"}
+         ".mp3": "audio/mpeg", ".woff2": "font/woff2", ".png": "image/png"}
+RANGE_RE = re.compile(r"^bytes=(\d+)-(\d*)$")
 
 
 def read(path):
@@ -123,10 +124,28 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(404, '{"error":"no editor installed"}')
         rel = self.path.split("?")[0].lstrip("/") or "index.html"
         full = os.path.realpath(os.path.join(self.web_root, rel))
+        if os.path.isdir(full):
+            full = os.path.join(full, "index.html")
         if not full.startswith(os.path.realpath(self.web_root)) or not os.path.isfile(full):
             return self._send(404, '{"error":"not found"}')
         with open(full, "rb") as f:
-            return self._send(200, f.read(), TYPES.get(os.path.splitext(full)[1], "application/octet-stream"))
+            data = f.read()
+        ctype = TYPES.get(os.path.splitext(full)[1], "application/octet-stream")
+        m = RANGE_RE.match(self.headers.get("Range") or "")
+        if m and int(m.group(1)) < len(data):
+            # byte ranges let the browser seek in the recorded audio
+            start = int(m.group(1))
+            end = min(int(m.group(2)) if m.group(2) else len(data) - 1, len(data) - 1)
+            part = data[start:end + 1]
+            self.send_response(206)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Range", f"bytes {start}-{end}/{len(data)}")
+            self.send_header("Content-Length", str(len(part)))
+            self.send_header("Accept-Ranges", "bytes")
+            self.end_headers()
+            self.wfile.write(part)
+            return None
+        return self._send(200, data, ctype)
 
     def do_POST(self):
         length = int(self.headers.get("Content-Length") or 0)
