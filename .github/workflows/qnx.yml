@@ -18,6 +18,7 @@ name: qnx
 on:
   push:
     branches: [main]
+    paths-ignore: ['**.md', 'web/**', 'docs/**', 'results/**', 'codelab/*.md']
   pull_request:
   workflow_dispatch:
     inputs:
