@@ -171,6 +171,11 @@ int sc_render_file(const sc_render_opts *o, sc_render_stats *st, char *err, size
   sc_health prev[SC_N_STAGES];
   for (int s = 0; s < SC_N_STAGES; s++) prev[s] = SC_H_LIVE;
 
+  FILE *trace = o->trace_path ? fopen(o->trace_path, "w") : NULL;
+  if (trace)
+    fprintf(trace, "block,t,rms_in,rms_out,peak_out,res_gate,res_amp,res_cab,res_delay,res_reverb,"
+                   "h_gate,h_amp,h_cab,h_delay,h_reverb,g_gate,g_amp,g_cab,g_delay,g_reverb\n");
+
   uint64_t period = 0;
   for (size_t pos = 0; pos < frames; pos += SC_BLOCK, period++) {
     int n = (int)((frames - pos) < SC_BLOCK ? (frames - pos) : SC_BLOCK);
@@ -192,6 +197,20 @@ int sc_render_file(const sc_render_opts *o, sc_render_stats *st, char *err, size
       if (fabsf(blk_out[i]) > st->peak) st->peak = fabsf(blk_out[i]);
     }
     if (all_zero && ein / n > 1e-8) st->silent_blocks++;
+    if (trace) {
+      double eout = 0.0;
+      float pk = 0.0f;
+      for (int i = 0; i < n; i++) {
+        eout += (double)blk_out[i] * blk_out[i];
+        pk = fmaxf(pk, fabsf(blk_out[i]));
+      }
+      fprintf(trace, "%llu,%.5f,%.5f,%.5f,%.4f", (unsigned long long)period,
+              (double)period * SC_BLOCK / SC_RATE, sqrt(ein / n), sqrt(eout / n), (double)pk);
+      for (int s = 0; s < SC_N_STAGES; s++) fprintf(trace, ",%s", sc_result_name(rep.res[s]));
+      for (int s = 0; s < SC_N_STAGES; s++) fprintf(trace, ",%s", sc_health_name(rep.health[s]));
+      for (int s = 0; s < SC_N_STAGES; s++) fprintf(trace, ",%.3f", (double)rep.g1[s]);
+      fputc('\n', trace);
+    }
     for (int s = 0; s < SC_N_STAGES; s++) {
       if (rep.health[s] != prev[s] && st->nevents < SC_MAX_EVENTS) {
         sc_render_event *e = &st->events[st->nevents++];
@@ -209,6 +228,7 @@ int sc_render_file(const sc_render_opts *o, sc_render_stats *st, char *err, size
     st->kills[s] = ip.kills[s];
   }
 
+  if (trace) fclose(trace);
   int rc = 0;
   if (o->out_path && sc_wav_write24(o->out_path, out, frames, SC_RATE, 2) != 0) {
     snprintf(err, errlen, "%s: cannot write", o->out_path);

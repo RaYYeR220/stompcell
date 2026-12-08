@@ -62,7 +62,7 @@ typedef struct {
 typedef struct {
   const char *preset_path;  /* NULL: defaults */
   const char *assets_dir;
-  const char *in_path, *out_path, *report_path; /* report may be NULL */
+  const char *in_path, *out_path, *report_path, *trace_path; /* report, trace may be NULL */
   const char *faults[SC_MAX_FAULTS];
   int nfaults;
 } sc_render_opts;
