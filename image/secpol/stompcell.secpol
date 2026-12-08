@@ -1,0 +1,86 @@
+# Stompcell's security policy: one type per process, each allowed only what
+# it does. Compiled together with base.secpol (the QEMU system's own
+# services) by `scripts/make-image.sh --secpol secure`; see docs/security.md.
+#
+# Started by slm (image/slm.custom):
+#   sc_spine_t   stompcell-spine, the real-time supervisor (root)
+#   sc_cell_t    stompcell-cell, one per stage, spawned by the spine (root)
+#   sc_ctl_t     stompcell-ctl, the /dev/stompcell resource manager (root)
+#   sc_bridge_t  stompcell_bridge.py under python3, the HTTP editor bridge
+#                on port 8080 (user stompcell, 880, not root)
+#
+# Anything not granted here is refused. Rules were recorded with
+# secpolgenerate on the running system, then cut back by hand.
+
+type sc_spine_t;
+type sc_cell_t;
+type sc_ctl_t;
+type sc_bridge_t;
+# The audio driver (io-snd), on hardware that runs one: start it with
+# `on -T io_snd_t io-snd ...` and record its own rules there. The QEMU
+# image has no working sound card, so it runs no audio driver.
+type io_snd_t;
+
+# --- spine -------------------------------------------------------------------
+# Everything the spine spawns is a cell.
+default_spawn_type sc_spine_t sc_cell_t;
+# The channel the cells connect to.
+allow_attach sc_spine_t /dev/name/local/stompcell/rt;
+allow sc_spine_t self:ability {
+    mem_lock                # mlockall(): no page faults on the audio path
+    settypeid:sc_cell_t     # its children change to sc_cell_t
+    channel_connect:devb_t  # the disk: DI files, presets, render output
+};
+# --live: the sound card (/dev/snd), served by io-snd.
+allow sc_spine_t io_snd_t:channel connect;
+# Needs no other ability: SCHED_FIFO 60 is within the unprivileged range
+# (1-63), runmask and timer tolerance apply to its own threads, a plain
+# posix_spawn() needs no ability, and the cells it kills are its own
+# children with its own user ID.
+
+# --- cells -------------------------------------------------------------------
+allow sc_cell_t self:ability {
+    prot_exec               # load shared libraries
+    map_fixed
+    channel_connect:sc_spine_t,devb_t   # stompcell/rt; the assets on disk
+};
+
+# --- stompcell-ctl ------------------------------------------------------------
+allow_attach sc_ctl_t /dev/stompcell/...;
+allow sc_ctl_t self:ability {
+    pathspace               # resmgr_attach() of /dev/stompcell/*
+    public_channel
+    prot_exec
+    map_fixed
+};
+
+# --- bridge ------------------------------------------------------------------
+# Not root, and no ability to become root. It reaches /dev/stompcell (ctl),
+# the disk (the editor's files), /dev/random and the network, nothing else:
+# no channel to the spine, no sound card, no signals to other users.
+allow sc_bridge_t self:ability {
+    nonroot
+    prot_exec
+    map_fixed
+    channel_connect:sc_ctl_t,devb_t,random_t,io_sock_t
+    network/jailroot        # io-sock checks it when a socket is created
+};
+
+# --- who may start these types ----------------------------------------------
+allow slm_t self:ability {
+    settypeid:sc_spine_t,sc_ctl_t,sc_bridge_t
+    spawn_setuid:880        # the bridge's user
+    spawn_setgid:880
+    xprocess_query:880
+    channel_connect:sc_ctl_t   # waitfor /dev/stompcell/status
+};
+# The root login (ssh) may use /dev/stompcell, run render mode in the
+# spine's type, and start a process in the bridge's type to check this
+# policy (docs/security.md). It cannot start cells or ctl.
+allow user_root_t self:ability {
+    channel_connect:sc_ctl_t
+    settypeid:sc_spine_t,sc_bridge_t
+    spawn_setuid:880
+    spawn_setgid:880
+    xprocess_query:880
+};

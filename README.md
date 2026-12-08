@@ -33,6 +33,7 @@ The per-block decisions are in `core/conductor.c` and `core/fsm.c`; they are pla
 | Thread run masks | spine and cells share one core, so every hand-over is a direct context switch | `qnx/spine/spine.c`, `qnx/cell/cell.c` |
 | Resource manager | parameters, cells and live audio as files under `/dev/stompcell` | `qnx/ctl/ctl.c` |
 | `slm` + boot customization | the image boots straight into the engine; the system tick is raised to 10 kHz (`procnto -C 10000`) | `image/slm.custom`, `scripts/make-image.sh` |
+| Security policy (secpol) | each process runs as its own type; the bridge, the only process on the network, runs as its own user and cannot signal a cell, map the engine's memory, reach the spine's channel or become root | `image/secpol/`, `docs/security.md`, `scripts/make-image.sh --secpol secure` |
 | Timer tolerance / high-resolution timers | measuring how precisely a target wakes a real-time thread | `qnx/tools/timerprobe.c` |
 
 ```sh

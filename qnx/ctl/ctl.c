@@ -11,6 +11,10 @@
  *
  *   echo 0.35 > /dev/stompcell/param/reverb.mix
  *   echo kill > /dev/stompcell/cell/amp
+ *
+ * The files belong to root. `stompcell-ctl --group <gid>` gives them to that
+ * group, so a bridge running as its own user can use the writable ones
+ * without being root (the secured image does this, see docs/security.md).
  */
 /* iofunc.h first: it makes RESMGR_OCB_T an iofunc_ocb_t for the headers after it */
 #include <sys/iofunc.h>
@@ -41,6 +45,7 @@ typedef struct {
 static sc_shm *g_shm;
 static sc_file g_files[64];
 static int g_nfiles;
+static int g_group = -1; /* --group: group of every file; -1 leaves them root's */
 
 /* ---- content -------------------------------------------------------------- */
 
@@ -241,6 +246,7 @@ static int attach(dispatch_t *dpp, const char *path, ftype t, int index, mode_t 
   if (g_nfiles >= (int)(sizeof(g_files) / sizeof(g_files[0]))) return -1;
   sc_file *f = &g_files[g_nfiles++];
   iofunc_attr_init(&f->attr, S_IFREG | mode, NULL, NULL);
+  if (g_group >= 0) f->attr.gid = (gid_t)g_group;
   f->type = t;
   f->index = index;
   resmgr_attr_t rattr;
@@ -254,7 +260,15 @@ static int attach(dispatch_t *dpp, const char *path, ftype t, int index, mode_t 
   return 0;
 }
 
-int main(void) {
+int main(int argc, char **argv) {
+  for (int i = 1; i < argc; i++) {
+    if (!strcmp(argv[i], "--group") && i + 1 < argc) {
+      g_group = atoi(argv[++i]);
+    } else {
+      fprintf(stderr, "usage: stompcell-ctl [--group gid]\n");
+      return 2;
+    }
+  }
   for (int tries = 0; tries < 500 && !g_shm; tries++) {
     g_shm = sc_shm_open_existing(1);
     if (!g_shm) usleep(20000);
