@@ -1,0 +1,119 @@
+name: qnx
+
+# host:  build and run the tests on Linux (no QNX needed).
+# qnx:   build with qcc, build the QEMU image, boot QNX 8.0 under KVM and
+#        render the demo riff through the five cell processes while faults
+#        are injected; attach the report, the per-block trace and the audio.
+#
+# Anyone can ask for a run with their own faults by commenting on an issue:
+#     /stompcell amp:kill@4.2 cab:hang@7 reverb:garbage@9.5-10
+#     /stompcell preset=lead clip=riff-heavy delay:late@2-6
+#
+# The QNX SDP is licensed per developer and is never published by this
+# workflow: it is fetched from a private location (QNX_SDP_URL, read with
+# QNX_SDP_TOKEN) as an archive encrypted with QNX_SDP_KEY. Runs triggered
+# from forks get no secrets and skip the QNX job.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      request:
+        description: "faults and options, e.g. amp:kill@3 cab:hang@7 preset=crunch"
+        default: "amp:kill@3.0 cab:hang@7.0 reverb:garbage@9.5-10.0"
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qnx-${{ github.event_name == 'issue_comment' && 'comment' || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  host:
+    if: github.event_name != 'issue_comment'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get install -y -q ninja-build
+      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build
+      - run: ctest --test-dir build --output-on-failure
+
+  qnx:
+    if: >-
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') ||
+      (github.event_name == 'issue_comment' && !github.event.issue.pull_request &&
+       startsWith(github.event.comment.body, '/stompcell'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      issues: write
+    env:
+      REQUEST: ${{ github.event.comment.body || github.event.inputs.request || 'amp:kill@3.0 cab:hang@7.0 reverb:garbage@9.5-10.0' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Parse the request
+        id: req
+        run: python3 scripts/ci/parse_request.py >> "$GITHUB_OUTPUT"
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+
+      - name: Install QEMU and build tools
+        run: sudo apt-get install -y -q qemu-system-x86 ninja-build ffmpeg zstd
+
+      - name: Fetch the QNX SDP (private, encrypted)
+        env:
+          QNX_SDP_URL: ${{ secrets.QNX_SDP_URL }}
+          QNX_SDP_TOKEN: ${{ secrets.QNX_SDP_TOKEN }}
+          QNX_SDP_KEY: ${{ secrets.QNX_SDP_KEY }}
+        run: scripts/ci/fetch-sdp.sh
+
+      - name: Build, boot QNX 8.0, run
+        env:
+          FAULTS: ${{ steps.req.outputs.faults }}
+          PRESET: ${{ steps.req.outputs.preset }}
+          CLIP: ${{ steps.req.outputs.clip }}
+        run: scripts/ci/qnx-run.sh "$RUNNER_TEMP/run"
+
+      - uses: actions/upload-artifact@v4
+        id: upload
+        if: always()
+        with:
+          name: stompcell-qnx-run
+          path: |
+            ${{ runner.temp }}/run/report.json
+            ${{ runner.temp }}/run/trace.csv
+            ${{ runner.temp }}/run/output.mp3
+            ${{ runner.temp }}/run/target.txt
+            ${{ runner.temp }}/run/summary.md
+          if-no-files-found: ignore
+
+      - name: Summary
+        if: always()
+        run: cat "$RUNNER_TEMP/run/summary.md" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+
+      - name: Answer the comment
+        if: always() && github.event_name == 'issue_comment'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+        run: |
+          {
+            if [ -f "$RUNNER_TEMP/run/summary.md" ]; then cat "$RUNNER_TEMP/run/summary.md"; else echo "The run failed before it produced a report."; fi
+            echo
+            echo "Run log: $RUN_URL"
+            [ -n "$ARTIFACT_URL" ] && echo "Report, per-block trace and audio: $ARTIFACT_URL"
+          } > "$RUNNER_TEMP/comment.md"
+          gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/comment.md"
