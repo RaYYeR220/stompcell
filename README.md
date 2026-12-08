@@ -90,14 +90,17 @@ scripts/make-image.sh ~/stompcell-image build/qnx-x86_64      # mkqnximage + Sto
 scripts/qemu-run.sh ~/stompcell-image                          # boots into the engine; ssh -p 2222 root@localhost
 ```
 
-Then open `http://localhost:8080/board` for the board, or reproduce the fault run:
+Then open `http://localhost:8080/board` for the board, or reproduce the fault run (stop the engine slm started first: both would claim the same channel name):
 
 ```sh
 ssh -p 2222 root@localhost
-cd /data/stompcell && LD_LIBRARY_PATH=lib bin/stompcell-spine --render assets/di/riff-clean.wav run.wav \
+slmctl "stop stompcell-spine"
+cd /data/stompcell && bin/stompcell-spine --render assets/di/riff-clean.wav run.wav \
    --preset assets/presets/crunch.preset --assets assets --cell bin/stompcell-cell \
    --fault amp:kill@3.0 --fault cab:hang@7.0 --fault reverb:garbage@9.5-10.0 --report run.json --trace run.csv
 ```
+
+Add `--fallback dry` or `--fallback mute` to hear the same faults without the warm copy; `scripts/compare-run.sh` does all three and measures them. On an image built with `--secpol secure`, start it as `on -T sc_spine_t bin/stompcell-spine ...` (see `docs/security.md`).
 
 Host build and tests (no QNX needed): `cmake -S . -B build/host && cmake --build build/host && ctest --test-dir build/host`. The same 31 tests run on the QNX target (`/data/stompcell/tests`).
 

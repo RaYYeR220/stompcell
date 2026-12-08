@@ -21,6 +21,10 @@ SCP=(scp -q -P "$port" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/nu
 mkdir -p "$out"
 tmp=$(mktemp -d)
 
+# an image that boots into the engine already runs a spine: stop it (the
+# renders below need the channel name); harmless on an image without it
+"${SSH[@]}" 'slmctl "stop stompcell-spine" > /dev/null 2>&1; true'
+
 fault_args=""
 for f in $FAULTS; do fault_args="$fault_args --fault $f"; done
 common="--preset assets/presets/$PRESET.preset --assets $R/assets"
