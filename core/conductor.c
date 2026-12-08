@@ -20,6 +20,21 @@ int sc_conductor_add(sc_conductor *c, const char *name, sc_fallback_fn fb, void 
   return i;
 }
 
+const char *sc_fb_mode_name(sc_fb_mode m) {
+  switch (m) {
+    case SC_FB_SAME: return "same";
+    case SC_FB_DRY: return "dry";
+    case SC_FB_MUTE: return "mute";
+  }
+  return "?";
+}
+
+int sc_fb_mode_parse(const char *s) {
+  for (int m = SC_FB_SAME; m <= SC_FB_MUTE; m++)
+    if (s && strcmp(s, sc_fb_mode_name((sc_fb_mode)m)) == 0) return m;
+  return -1;
+}
+
 void sc_conductor_cell_connected(sc_conductor *c, int stage) {
   if (stage >= 0 && stage < c->n_stages) sc_fsm_on_reconnect(&c->fsm[stage]);
 }
@@ -42,6 +57,8 @@ void sc_conductor_run(sc_conductor *c, const float *in, float *out, int n, uint6
 
     /* The fallback always runs, so it is warm when it is needed. */
     c->fallback[i](c->fb_ctx[i], cur, c->fb_buf, n);
+    if (c->fb_mode == SC_FB_DRY) memcpy(c->fb_buf, cur, (size_t)n * sizeof(float));
+    else if (c->fb_mode == SC_FB_MUTE) memset(c->fb_buf, 0, (size_t)n * sizeof(float));
 
     sc_result r = SC_RES_SKIPPED;
     if (dispatch) {

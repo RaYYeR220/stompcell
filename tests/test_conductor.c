@@ -200,4 +200,62 @@ SC_TEST(random_faults_property) {
   SC_ASSERT(faults > 100);
 }
 
+/* ---- comparison modes ----------------------------------------------------
+ * For measuring what the warm copy is worth, the conductor can instead pass a
+ * failed stage's input straight through (dry) or play nothing for it (mute).
+ * Per stage: 'c' cell, 'f' warm copy, 'd' dry, 'm' mute. */
+static void expected_modes(uint64_t p, const char mode[NST], float *y) {
+  float x[SC_BLOCK];
+  input_block(p, x);
+  for (int s = 0; s < NST; s++)
+    for (int i = 0; i < SC_BLOCK; i++) {
+      if (mode[s] == 'c') x[i] = sim_cell_sample(x[i], p, i);
+      else if (mode[s] == 'f') x[i] = 0.9f * x[i];
+      else if (mode[s] == 'm') x[i] = 0.0f;
+    }
+  memcpy(y, x, sizeof(x));
+}
+
+SC_TEST(warm_copy_is_the_default_mode) {
+  setup();
+  SC_ASSERT(C.fb_mode == SC_FB_SAME);
+}
+
+SC_TEST(dry_mode_bypasses_a_failed_stage_and_crossfades_back) {
+  setup();
+  C.fb_mode = SC_FB_DRY;
+  sim_schedule(&S, 1, 10, 10, SC_RES_LATE);
+  float y[SC_BLOCK], e[SC_BLOCK], e_cell[SC_BLOCK];
+  for (uint64_t p = 0; p <= 12; p++) {
+    run(p, y);
+    expected_modes(p, "cdccc", e);
+    expected_modes(p, "ccccc", e_cell);
+    if (p == 10) SC_ASSERT(max_abs_diff(y, e) < 1e-6f);
+    if (p == 11) {
+      SC_ASSERT_NEAR(y[0], e[0], 1e-6);
+      SC_ASSERT_NEAR(y[SC_BLOCK - 1], e_cell[SC_BLOCK - 1], 1e-6);
+    }
+    if (p == 12) SC_ASSERT(max_abs_diff(y, e_cell) < 1e-6f);
+  }
+}
+
+SC_TEST(mute_mode_plays_nothing_for_a_failed_stage) {
+  setup();
+  C.fb_mode = SC_FB_MUTE;
+  sim_schedule(&S, 1, 10, 10, SC_RES_DEAD);
+  float y[SC_BLOCK], e[SC_BLOCK];
+  for (uint64_t p = 0; p <= 10; p++) {
+    run(p, y);
+    if (p == 10) {
+      expected_modes(p, "cmccc", e);
+      SC_ASSERT(max_abs_diff(y, e) < 1e-6f);
+    }
+  }
+}
+
+SC_TEST(fallback_mode_names_round_trip) {
+  for (int m = SC_FB_SAME; m <= SC_FB_MUTE; m++) SC_ASSERT(sc_fb_mode_parse(sc_fb_mode_name((sc_fb_mode)m)) == m);
+  SC_ASSERT(sc_fb_mode_parse("bogus") == -1);
+}
+
 SC_TEST_MAIN()

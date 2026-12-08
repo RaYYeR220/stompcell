@@ -155,6 +155,7 @@ static void write_report(const char *path, sc_spine *s, uint64_t blocks, int rea
   if (!f) return;
   sc_shm *shm = s->shm;
   fprintf(f, "{\n  \"os\": \"QNX\",\n  \"mode\": \"render\",\n  \"realtime_pacing\": %s,\n", realtime ? "true" : "false");
+  fprintf(f, "  \"fallback\": \"%s\",\n", sc_fb_mode_name(s->chain->conductor.fb_mode));
   fprintf(f, "  \"preset\": \"%s\",\n  \"blocks\": %llu,\n  \"seconds\": %.3f,\n", s->chain->preset.name,
           (unsigned long long)blocks, (double)blocks * SC_BLOCK / SC_RATE);
   fprintf(f, "  \"silent_blocks\": %llu,\n  \"scrubbed\": %llu,\n  \"spine_overruns\": %llu,\n  \"spine_max_us\": %.1f,\n",
@@ -340,7 +341,7 @@ static void usage(void) {
   fprintf(stderr,
           "usage: stompcell-spine --render IN.wav OUT.wav [--preset F] [--assets DIR] [--cell PATH]\n"
           "                       [--fault stage:kill|crash|hang|late|garbage@t[-t2]]... [--fast]\n"
-          "                       [--report F] [--trace F]\n"
+          "                       [--report F] [--trace F] [--fallback same|dry|mute]\n"
           "       stompcell-spine --live [--preset F] [--assets DIR] [--device NAME]\n");
 }
 
@@ -351,6 +352,7 @@ int main(int argc, char **argv) {
   int live = 0, realtime = 1, cpu = 1;
   int keep_awake = 1;
   int miss_limit = 5; /* consecutive late blocks before a cell is benched */
+  int fb_mode = SC_FB_SAME;
   for (int i = 1; i < argc; i++) {
     const char *a = argv[i];
     if (!strcmp(a, "--render") && i + 2 < argc) {
@@ -368,6 +370,13 @@ int main(int argc, char **argv) {
     else if (!strcmp(a, "--cpu") && i + 1 < argc) cpu = atoi(argv[++i]);
     else if (!strcmp(a, "--no-keep-awake")) keep_awake = 0;
     else if (!strcmp(a, "--miss-limit") && i + 1 < argc) miss_limit = atoi(argv[++i]);
+    else if (!strcmp(a, "--fallback") && i + 1 < argc) {
+      fb_mode = sc_fb_mode_parse(argv[++i]);
+      if (fb_mode < 0) {
+        fprintf(stderr, "spine: --fallback is same, dry or mute\n");
+        return 2;
+      }
+    }
     else if (!strcmp(a, "--fault") && i + 1 < argc) {
       if (parse_action(argv[++i]) != 0) {
         fprintf(stderr, "spine: bad fault '%s'\n", argv[i]);
@@ -405,6 +414,7 @@ int main(int argc, char **argv) {
     return 1;
   }
   if (miss_limit > 0) s.chain->conductor.cfg.max_consecutive_misses = (uint32_t)miss_limit;
+  s.chain->conductor.fb_mode = (sc_fb_mode)fb_mode;
   /* Per-stage budgets in microseconds, e.g. SC_BUDGET_US=120,520,260,120,240 */
   const char *bud = getenv("SC_BUDGET_US");
   if (bud) {

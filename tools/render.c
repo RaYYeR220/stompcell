@@ -13,6 +13,7 @@ static void usage(void) {
   fprintf(stderr,
           "usage: sc-render --in IN.wav --out OUT.wav [--preset FILE] [--assets DIR]\n"
           "                 [--fault stage:kind@start[-end]]... [--report FILE] [--trace FILE.csv]\n"
+          "                 [--fallback same|dry|mute]\n"
           "  stage: gate amp cab delay reverb   kind: late dead garbage hang   times in seconds\n");
 }
 
@@ -29,6 +30,7 @@ int main(int argc, char **argv) {
     else if (!strcmp(a, "--report") && v) o.report_path = argv[++i];
     else if (!strcmp(a, "--trace") && v) o.trace_path = argv[++i];
     else if (!strcmp(a, "--fault") && v && o.nfaults < SC_MAX_FAULTS) o.faults[o.nfaults++] = argv[++i];
+    else if (!strcmp(a, "--fallback") && v && sc_fb_mode_parse(v) >= 0) o.fb_mode = (sc_fb_mode)sc_fb_mode_parse(argv[++i]);
     else {
       usage();
       return 2;

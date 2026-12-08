@@ -65,6 +65,7 @@ typedef struct {
   const char *in_path, *out_path, *report_path, *trace_path; /* report, trace may be NULL */
   const char *faults[SC_MAX_FAULTS];
   int nfaults;
+  sc_fb_mode fb_mode;       /* what plays for a failed stage (SC_FB_SAME) */
 } sc_render_opts;
 
 /* 0 ok, 2 bad input (format, preset, fault spec), 1 other error. */

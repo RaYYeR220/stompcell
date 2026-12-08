@@ -71,6 +71,14 @@ typedef struct {
 
 typedef void (*sc_fallback_fn)(void *fb_ctx, const float *in, float *out, int n);
 
+/* What plays for a stage whose cell did not deliver. SAME is Stompcell: the
+ * warm copy of the same stage. DRY (the stage's input, i.e. a bypass) and
+ * MUTE (nothing) exist to measure what the warm copy is worth. The fallbacks
+ * run every block in all modes, so timing is identical. */
+typedef enum { SC_FB_SAME = 0, SC_FB_DRY, SC_FB_MUTE } sc_fb_mode;
+const char *sc_fb_mode_name(sc_fb_mode m);
+int sc_fb_mode_parse(const char *s); /* -1 if unknown */
+
 typedef struct {
   uint64_t period;
   sc_result res[SC_MAX_STAGES];
@@ -86,6 +94,7 @@ typedef struct {
   uint64_t budget_ns[SC_MAX_STAGES];
   sc_fsm fsm[SC_MAX_STAGES];
   sc_fsm_cfg cfg;
+  sc_fb_mode fb_mode;
   float cell_buf[SC_BLOCK], fb_buf[SC_BLOCK], stage_buf[2][SC_BLOCK];
 } sc_conductor;
 

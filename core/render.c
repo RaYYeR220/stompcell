@@ -135,7 +135,8 @@ static void write_report(const char *path, const sc_render_stats *st, const sc_c
             sc_stage_name(e->stage), sc_health_name(e->from), sc_health_name(e->to),
             i + 1 < st->nevents ? "," : "");
   }
-  fprintf(f, "  ],\n  \"preset\": \"%s\"\n}\n", c->preset.name);
+  fprintf(f, "  ],\n  \"fallback\": \"%s\",\n  \"preset\": \"%s\"\n}\n", sc_fb_mode_name(c->conductor.fb_mode),
+          c->preset.name);
   fclose(f);
 }
 
@@ -153,6 +154,7 @@ int sc_render_file(const sc_render_opts *o, sc_render_stats *st, char *err, size
     sc_wav_free(&w);
     return 1;
   }
+  c->conductor.fb_mode = o->fb_mode;
   static sc_inproc ip;
   sc_inproc_init(&ip, c);
   for (int i = 0; i < o->nfaults; i++) {
