@@ -44,10 +44,12 @@ jobs:
       - run: ctest --test-dir build --output-on-failure
 
   qnx:
+    # QNX_CI is a repository variable, set to "on" once the SDP secrets exist
     if: >-
+      vars.QNX_CI == 'on' && (
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') ||
       (github.event_name == 'issue_comment' && !github.event.issue.pull_request &&
-       startsWith(github.event.comment.body, '/stompcell'))
+       startsWith(github.event.comment.body, '/stompcell')))
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     permissions:
