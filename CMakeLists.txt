@@ -1,0 +1,47 @@
+cmake_minimum_required(VERSION 3.22)
+project(stompcell VERSION 0.1.0 LANGUAGES C)
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS ON)
+
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+
+option(SC_BUILD_TESTS "Build the test suite" ON)
+option(SC_BUILD_TOOLS "Build host tools (sc-render)" ON)
+
+set(SC_WARN -Wall -Wextra -Wno-unused-parameter)
+
+# --- third party: NAM A2 engines (MIT, TONE3000) -----------------------------
+add_library(sc_nam_a2 STATIC
+  third_party/nam_a2/nam_a2lite.c
+  third_party/nam_a2/nam_a2full.c
+  third_party/nam_a2/namb_reader.c)
+target_include_directories(sc_nam_a2 PUBLIC third_party/nam_a2)
+target_compile_definitions(sc_nam_a2 PUBLIC
+  NAM_A2LITE_BLOCK_HINT=64 NAM_A2FULL_BLOCK_HINT=64)
+target_compile_options(sc_nam_a2 PRIVATE -O3)
+target_link_libraries(sc_nam_a2 PUBLIC m)
+
+# --- stompcell DSP + core ----------------------------------------------------
+add_library(sc_dsp STATIC
+  dsp/amp.c)
+target_include_directories(sc_dsp PUBLIC include)
+target_link_libraries(sc_dsp PUBLIC sc_nam_a2 m)
+target_compile_options(sc_dsp PRIVATE ${SC_WARN})
+
+if(SC_BUILD_TESTS)
+  enable_testing()
+  function(sc_test name)
+    add_executable(test_${name} tests/test_${name}.c ${ARGN})
+    target_link_libraries(test_${name} PRIVATE sc_dsp)
+    target_include_directories(test_${name} PRIVATE tests)
+    target_compile_definitions(test_${name} PRIVATE
+      SC_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data"
+      SC_ASSETS="${CMAKE_CURRENT_SOURCE_DIR}/assets")
+    add_test(NAME ${name} COMMAND test_${name})
+  endfunction()
+  sc_test(amp)
+endif()
