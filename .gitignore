@@ -1,0 +1,64 @@
+# build output
+build/
+build-*/
+out/
+*.o
+*.so
+*.a
+*.d
+*.pinfo
+*.map
+*.ifs
+*.bin
+*.vmdk
+*.qcow2
+
+# QNX SDP / license material never belongs in the repo
+.qnx/
+qnx800/
+myqnxcookies.auth
+
+# images and VM working dirs
+image/output/
+image/local/
+qemu_*/
+*.pid
+
+# node / web
+node_modules/
+.next/
+.vercel/
+dist/
+*.tsbuildinfo
+
+# python
+__pycache__/
+*.pyc
+.venv/
+
+# audio renders produced by local runs (curated demo clips live in assets/)
+renders/
+*.tmp.wav
+
+# editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# local notes and secrets
+.env
+.env.*
+!.env.example
+*.local.md
+*-internal/
+*-backup*
+*.bundle
+scratch/
+notes/
+
+# design exploration (only the final UI ships)
+ui-prototypes/
+mockups/
+design-ref/
+variants/
