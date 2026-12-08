@@ -12,7 +12,7 @@ Tiers: **REPRODUCIBLE** = a command in this repository reproduces it · **RECORD
 | A cell that returns NaN or out-of-range samples never reaches the output | REPRODUCIBLE | `tests/test_conductor.c` (`garbage_never_reaches_output`), `core/conductor.c`; reverb `"garbage"` in `report.json` |
 | The conductor never outputs a silent block under random faults | REPRODUCIBLE | `tests/test_conductor.c` (`random_faults_property`, 20,000 blocks) |
 | The neural amp output matches NeuralAmpModelerCore | REPRODUCIBLE | `tests/test_amp.c` (ESR below −100 dB against the reference outputs) |
-| The same 27 tests pass on the host and on the QNX target | REPRODUCIBLE | `ctest`; `/data/stompcell/tests/test_*` on the target |
+| The same 31 tests pass on the host and on the QNX target | REPRODUCIBLE | `ctest`; `/data/stompcell/tests/test_*` on the target |
 | Timings in `results/` (spine time, round trips, late blocks) | RECORDED | `trace.csv`; QNX 8.0 in QEMU with KVM, Windows 11 + WSL2 host; our software only |
 | The default 1 ms tick rounds timers to 1 ms on this target; 10 kHz gives 100 µs | REPRODUCIBLE | `qnx/tools/timerprobe.c` (`sc-timerprobe`) |
 | DigiTech's JamMan pedals ran QNX Neutrino | CITED | QNX press release, 12 Aug 2010: http://www.qnx.com/news/pr_4305_4.html |

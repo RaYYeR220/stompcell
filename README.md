@@ -47,6 +47,14 @@ echo kill > /dev/stompcell/cell/amp           # kill the amp process; listen: no
 Recorded on QNX 8.0 (SDP 8.0 with current patches; `uname -a` is in each `target.txt`) in QEMU with KVM, on a Windows 11 desktop under WSL2, so inside two layers of virtualization. These are our own software's timings; the host occasionally stalls the virtual CPUs for several milliseconds, and those stalls show up as late blocks. Every late block was played by the spine's copy of the same stage. Raw data: [`results/`](results/).
 
 <!-- results:begin -->
+**What the warm copy is worth** (`results/qnx-qemu-compare`, `scripts/compare-run.sh`): the same clip and the same three faults (`amp:kill@3.0 cab:hang@7.0 reverb:garbage@9.5-10.0`), rendered on QNX three times with a different fallback, against a render with no faults. A dropout is a 1.33 ms block at least 20 dB quieter than the same block without faults; the fault windows run from each fault to 1 s after it.
+
+| fallback | dropouts in the fault windows | dropouts elsewhere (VM stalls) | worst 50 ms dip | match to the fault-free sound |
+|---|---|---|---|---|
+| **Stompcell** (warm copy of the same stage) | 0 | 0 | -4.0 dB | 13.3 dB |
+| dry bypass (the failed stage is skipped) | 121 | 235 | -25.6 dB | 4.4 dB |
+| no fallback (the failed stage plays nothing) | 1,042 | 1,127 | silence | 4.2 dB |
+
 **qnx-qemu-fault-run** (faults injected): 9,000 blocks = 12.0 s, **0 silent blocks**, 0 samples scrubbed. Spine time per block p50 512 µs, p99 1592 µs (block period 1,333 µs); block start delay p50 101 µs, p99 546 µs.
 
 | cell | served by the cell | late | dead | garbage | benched | killed | processes | round trip p50 / p99 |
@@ -90,7 +98,7 @@ cd /data/stompcell && LD_LIBRARY_PATH=lib bin/stompcell-spine --render assets/di
    --fault amp:kill@3.0 --fault cab:hang@7.0 --fault reverb:garbage@9.5-10.0 --report run.json --trace run.csv
 ```
 
-Host build and tests (no QNX needed): `cmake -S . -B build/host && cmake --build build/host && ctest --test-dir build/host`. The same 27 tests run on the QNX target (`/data/stompcell/tests`).
+Host build and tests (no QNX needed): `cmake -S . -B build/host && cmake --build build/host && ctest --test-dir build/host`. The same 31 tests run on the QNX target (`/data/stompcell/tests`).
 
 ## Repository
 

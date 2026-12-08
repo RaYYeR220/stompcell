@@ -1,0 +1,6 @@
+QNX stompcell 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+clock_freq:10000
+clock_prio:254
+CPU:X86_64 Release:8.0.0  FreeMem:1855MB/2047MB BootTime:Dec 08 12:22:50 UTC 2026
+Processes: 23, Threads: 144
+Processor1: 10618418 AMD I86 F25M33S2 3706MHz FPU 

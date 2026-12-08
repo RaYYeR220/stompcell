@@ -7,7 +7,10 @@ faults, played with different fallbacks, against a render with no faults.
 
 For every run:
   dropouts     blocks (64 samples) at least 20 dB quieter than the same block
-               of the reference, counted where the reference is above -50 dBFS
+               of the reference, counted where the reference is above -50 dBFS;
+               split into those inside the fault windows (caused by the
+               injected faults) and elsewhere (late blocks when the machine
+               stalled)
   level        level change over the fault windows, in dB (0 = unchanged)
   match        signal-to-difference ratio against the reference over the
                fault windows, in dB (higher = closer to the sound without faults)
@@ -63,7 +66,9 @@ def measure(ref, run, mask):
     rb = (ref[: nb * BLOCK].reshape(nb, BLOCK) ** 2).mean(1)
     xb = (run[: nb * BLOCK].reshape(nb, BLOCK) ** 2).mean(1)
     loud = rb > 10 ** (-50 / 10)
-    dropouts = int(np.sum(loud & (xb < rb * 10 ** (-20 / 10))))
+    drop = loud & (xb < rb * 10 ** (-20 / 10))
+    bmask = mask[: nb * BLOCK].reshape(nb, BLOCK).any(1)
+    dropouts = int(np.sum(drop))
     w = 2400 // BLOCK  # 50 ms in blocks
     rs = np.convolve(rb, np.ones(w), "valid")
     xs = np.convolve(xb, np.ones(w), "valid")
@@ -74,6 +79,8 @@ def measure(ref, run, mask):
     return {
         "worst_dip_db": round(db(max(dip, 1e-12)), 1),
         "dropouts": dropouts,
+        "dropouts_in_fault_windows": int(np.sum(drop & bmask)),
+        "dropouts_elsewhere": int(np.sum(drop & ~bmask)),
         "level_db": round(db((x ** 2).mean() / (r ** 2).mean()), 1),
         "match_db": round(db((r ** 2).sum() / diff), 1) if diff > 0 else None,
     }
@@ -93,10 +100,11 @@ def main():
         name, path = item.split("=", 1)
         out["runs"][name] = measure(ref, read(path), mask)
     print(f"faults: {a.faults}   fault windows: {out['window_seconds']} s")
-    print(f"{'fallback':10} {'dropouts':>9} {'worst dip':>10} {'level dB':>9} {'match dB':>9}")
+    print(f"{'fallback':10} {'dropouts':>9} {'in faults':>10} {'elsewhere':>10} {'worst dip':>10} {'level dB':>9} {'match dB':>9}")
     for name, m in out["runs"].items():
         match = "exact" if m["match_db"] is None else f"{m['match_db']:.1f}"
-        print(f"{name:10} {m['dropouts']:9d} {m['worst_dip_db']:10.1f} {m['level_db']:9.1f} {match:>9}")
+        print(f"{name:10} {m['dropouts']:9d} {m['dropouts_in_fault_windows']:10d} {m['dropouts_elsewhere']:10d} "
+              f"{m['worst_dip_db']:10.1f} {m['level_db']:9.1f} {match:>9}")
     if a.json:
         with open(a.json, "w") as f:
             json.dump(out, f, indent=2)

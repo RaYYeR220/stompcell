@@ -57,8 +57,30 @@ def table():
     return "\n".join(out).rstrip() + "\n"
 
 
+def comparison():
+    path = os.path.join(ROOT, "results", "qnx-qemu-compare", "compare.json")
+    if not os.path.exists(path):
+        return ""
+    with open(path) as f:
+        c = json.load(f)
+    names = {"same": "**Stompcell** (warm copy of the same stage)", "dry": "dry bypass (the failed stage is skipped)",
+             "mute": "no fallback (the failed stage plays nothing)"}
+    out = ["**What the warm copy is worth** (`results/qnx-qemu-compare`, `scripts/compare-run.sh`): the same clip and the "
+           f"same three faults (`{c['faults']}`), rendered on QNX three times with a different fallback, against a render "
+           "with no faults. A dropout is a 1.33 ms block at least 20 dB quieter than the same block without faults; the "
+           "fault windows run from each fault to 1 s after it.", "",
+           "| fallback | dropouts in the fault windows | dropouts elsewhere (VM stalls) | worst 50 ms dip | match to the fault-free sound |",
+           "|---|---|---|---|---|"]
+    for k in ("same", "dry", "mute"):
+        m = c["runs"][k]
+        dip = "silence" if m["worst_dip_db"] <= -100 else f"{m['worst_dip_db']} dB"
+        out.append(f"| {names[k]} | {m['dropouts_in_fault_windows']:,} | {m['dropouts_elsewhere']:,} | {dip} | {m['match_db']} dB |")
+    out.append("")
+    return "\n".join(out) + "\n"
+
+
 def main():
-    t = table()
+    t = comparison() + table()
     if "--print" in sys.argv:
         print(t)
         return
