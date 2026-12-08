@@ -1,0 +1,141 @@
+=== CHECK 2 playback
+stopped 1583
+pid 1651
+ssh up
+io-snd rc=0
+-rw-rw-rw-  1 root root 0 2026-12-08 13:17 pcmC0D0c
+-rw-rw-rw-  1 root root 0 2026-12-08 13:17 pcmC0D0p
+lrw-rw-rw-  1 root root 0 2026-12-08 13:17 pcmPreferredc -> pcmC0D0c
+lrw-rw-rw-  1 root root 0 2026-12-08 13:17 pcmPreferredp -> pcmC0D0p
+  rate         : 48000
+  exact rate   : 48000 (48000/1)
+  msbits       : 16
+  buffer_size  : 24000
+  period_size  : 4800
+  period_time  : 100000
+  tstamp_mode  : MMAP
+  period_step  : 1
+  avail_min    : 4800
+  start_threshold  : 24000
+  stop_threshold   : 24000
+  silence_threshold: 0
+  silence_size : 0
+  boundary     : 6755399441055744000
+appl_period_time: 100000
+appl_period_size: 4800
+appl_period_bytes: 19200
+Channel map    : FL, FR
+File duration  : 5.000s
+Using Simple mixer control hw:0,name=PCM Subchannel,device=0,subdevice=0,index=0
+Simple mixer control hw:0,name=PCM Subchannel,device=0,subdevice=0,index=0 not found
+User volume controls disabled
+Draining...
+Start time 00:00:12:497 Stop time 00:00:17:522 Elapsed time 00:00:05:024
+Exiting...
+    5.06s real     0.01s user     0.00s system
+      io_snd      7  [7] hw_prepare(388): virtio_snd playback: prepare after 0 periods: ok
+      io_snd      7  [8] hw_trigger(405): virtio_snd playback: start at period 0
+      io_snd      7  [8] hw_trigger(405): virtio_snd playback: stop at period 50
+      io_snd      7  [7] hw_release(374): virtio_snd playback: 50 periods, 0 bad status, 0 short, 0 stalls
+stopped 1651
+-rw-r----- 1 dev dev 956584 Dec  8 14:18 /home/dev/vsnd-results/play.wav
+file                   /home/dev/vsnd-results/play.wav
+rate                   48000
+channels               2
+seconds                4.982
+tone_start_s           0.0
+tone_seconds           4.95
+freq_hz                999.89
+level_dbfs             -9.03
+purity_db              -0.0
+worst_block_purity_db  -0.0
+glitches               0
+first_glitches_s       []
+gaps                   0
+=== CHECK 3 capture
+no pidfile
+pulseaudio: set_sink_input_volume() failed
+pulseaudio: Reason: Invalid argument
+pulseaudio: set_sink_input_mute() failed
+pulseaudio: Reason: Invalid argument
+pulseaudio: set_source_output_volume() failed
+pulseaudio: Reason: Invalid argument
+pulseaudio: set_source_output_mute() failed
+pulseaudio: Reason: Invalid argument
+pid 1742
+ssh up
+io-snd rc=0
+frames read = 4800/4800
+frames read = 4800/4800
+frames read = 4800/4800
+frames read = 4800/4800
+frames read = 4800/4800
+frames read = 4800/4800
+frames read = 4800/4800
+frames read = 4800/4800
+frames read = 4800/4800
+frames read = 4800/4800
+Start time 00:00:11:950 Stop time 00:00:16:907 Elapsed time 00:00:04:955
+Exiting...
+-rw-r--r--  1 root root 960044 2026-12-08 13:18 /tmp/rec.wav
+      io_snd      7  [8] hw_trigger(405): virtio_snd capture: stop at period 50
+      io_snd      7  [8] hw_release(374): virtio_snd capture: 50 periods, 0 bad status, 0 short, 0 stalls
+file                   /home/dev/vsnd-results/rec440.wav
+rate                   48000
+channels               2
+seconds                5.0
+tone_start_s           0.0
+tone_seconds           5.0
+freq_hz                440.0
+level_dbfs             -15.05
+purity_db              -0.0
+worst_block_purity_db  -0.0
+glitches               0
+first_glitches_s       []
+gaps                   0
+=== DUPLEX f20: spine latency 20000 us, QEMU pa in/out latency 10000 us, timer-period 1000 us
+ssh up
+io-snd rc=0
+  528406 io-snd            
+      io_snd      7  [7] hw_trigger(405): virtio_snd capture: stop at period 3992
+      io_snd      7  [7] hw_release(374): virtio_snd capture: 3992 periods, 0 bad status, 0 short, 0 stalls
+      io_snd      7  [7] hw_trigger(405): virtio_snd playback: stop at period 3852
+      io_snd      7  [7] hw_release(374): virtio_snd playback: 3990 periods, 0 bad status, 0 short, 0 stalls
+spine: live on 'hw:0,0': playback buffer 960 period 240, capture buffer 960 period 240 frames
+spine: live stopped after 14970 blocks, 0 capture and 1 playback xruns
+recording 21.21 s; DI in the feed at 6.005 s; render found in the guest output at 6.032 s
+round trip feed -> QEMU in -> QNX capture -> spine -> QNX playback -> QEMU out: 1307 samples = 27.23 ms
+250 ms windows with signal: 47; correlation with the render: median 0.9997, min 0.9753, 0 windows below 0.95
+timeline steps (samples dropped/inserted): 0
+for contrast, correlation of the output with the dry DI: median 0.318
+=== DUPLEX f10: spine latency 10000 us, QEMU pa in/out latency 10000 us, timer-period 1000 us
+ssh up
+io-snd rc=0
+  544790 io-snd            
+      io_snd      7  [7] hw_prepare(388): virtio_snd playback: prepare after 4 periods: ok
+      io_snd      7  [7] hw_trigger(405): virtio_snd capture: stop at period 726
+      io_snd      7  [7] hw_release(374): virtio_snd capture: 7974 periods, 0 bad status, 0 short, 0 stalls
+      io_snd      7  [7] hw_release(374): virtio_snd playback: 7942 periods, 0 bad status, 0 short, 35 stalls
+spine: live on 'hw:0,0': playback buffer 480 period 120, capture buffer 480 period 120 frames
+spine: live stopped after 14932 blocks, 2 capture and 37 playback xruns
+recording 21.22 s; DI in the feed at 6.006 s; render found in the guest output at 6.025 s
+round trip feed -> QEMU in -> QNX capture -> spine -> QNX playback -> QEMU out: 902 samples = 18.79 ms
+250 ms windows with signal: 47; correlation with the render: median 0.9983, min 0.4272, 3 windows below 0.95
+timeline steps (samples dropped/inserted): 5 at 0.75 s (+3), 1.00 s (-44), 1.25 s (-1), 2.00 s (-652), 2.25 s (+787)
+for contrast, correlation of the output with the dry DI: median 0.327
+=== DUPLEX f10p5: spine latency 10000 us, QEMU pa in/out latency 5000 us, timer-period 1000 us
+ssh up
+io-snd rc=0
+  548886 io-snd            
+      io_snd      7  [8] hw_trigger(405): virtio_snd capture: stop at period 7976
+      io_snd      7  [8] hw_release(374): virtio_snd capture: 7976 periods, 0 bad status, 0 short, 0 stalls
+      io_snd      7  [7] hw_trigger(405): virtio_snd playback: stop at period 4919
+      io_snd      7  [7] hw_release(374): virtio_snd playback: 7972 periods, 0 bad status, 0 short, 0 stalls
+spine: live on 'hw:0,0': playback buffer 480 period 120, capture buffer 480 period 120 frames
+spine: live stopped after 14952 blocks, 0 capture and 1 playback xruns
+recording 21.30 s; DI in the feed at 6.007 s; render found in the guest output at 6.022 s
+round trip feed -> QEMU in -> QNX capture -> spine -> QNX playback -> QEMU out: 730 samples = 15.21 ms
+250 ms windows with signal: 47; correlation with the render: median 0.9977, min 0.8195, 4 windows below 0.95
+timeline steps (samples dropped/inserted): 3 at 1.75 s (-1), 2.00 s (+33), 9.75 s (+240)
+for contrast, correlation of the output with the dry DI: median 0.322
+=== all done

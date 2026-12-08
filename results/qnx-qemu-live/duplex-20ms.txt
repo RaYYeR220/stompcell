@@ -1,0 +1,5 @@
+recording 21.21 s; clip fed at 6.005 s; render found in the output at 6.032 s
+round trip input -> output: 1307 samples = 27.23 ms
+250 ms windows: 47; correlation with the render: median 0.9997, min 0.9753, 0 below 0.95
+timeline steps (samples dropped/inserted): 0
+for contrast, correlation of the output with the dry input: median 0.318

@@ -1,0 +1,2 @@
+spine: live on 'hw:0,0': playback buffer 960 period 240, capture buffer 960 period 240 frames
+spine: live stopped after 14970 blocks, 0 capture and 1 playback xruns

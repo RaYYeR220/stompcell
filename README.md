@@ -32,6 +32,7 @@ The per-block decisions are in `core/conductor.c` and `core/fsm.c`; they are pla
 | `SCHED_SPORADIC` | each cell gets its stage budget per block; a hung cell drops to a low priority and cannot starve the others | `qnx/cell/cell.c` (`set_sporadic`) |
 | Thread run masks | spine and cells share one core, so every hand-over is a direct context switch | `qnx/spine/spine.c`, `qnx/cell/cell.c` |
 | Resource manager | parameters, cells and live audio as files under `/dev/stompcell` | `qnx/ctl/ctl.c` |
+| io-snd driver (audio driver API, libpci) | a full-duplex sound card for the QEMU guest: virtio-sound PCI, our own virtio 1.x transport; guitar in, amped guitar out through `stompcell-spine --live` | `drivers/virtio-snd/`, `results/qnx-qemu-live/` |
 | `slm` + boot customization | the image boots straight into the engine; the system tick is raised to 10 kHz (`procnto -C 10000`) | `image/slm.custom`, `scripts/make-image.sh` |
 | Security policy (secpol) | each process runs as its own type; the bridge, the only process on the network, runs as its own user and cannot signal a cell, map the engine's memory, reach the spine's channel or become root | `image/secpol/`, `docs/security.md`, `scripts/make-image.sh --secpol secure` |
 | Timer tolerance / high-resolution timers | measuring how precisely a target wakes a real-time thread | `qnx/tools/timerprobe.c` |
@@ -103,6 +104,16 @@ cd /data/stompcell && bin/stompcell-spine --render assets/di/riff-clean.wav run.
 
 Add `--fallback dry` or `--fallback mute` to hear the same faults without the warm copy; `scripts/compare-run.sh` does all three and measures them. On an image built with `--secpol secure`, start it as `on -T sc_spine_t bin/stompcell-spine ...` (see `docs/security.md`).
 
+**Play through it live.** Boot with a sound card, `scripts/qemu-run.sh ~/stompcell-image --audio pa` (the host's default input is the guitar, its default output the amp; on Windows, WSLg's PulseAudio), then on the target:
+
+```sh
+slmctl "stop stompcell-spine"
+SC_LIVE_LATENCY_US=20000 /data/stompcell/bin/stompcell-spine --live --device hw:0,0 \
+   --preset /data/stompcell/assets/presets/crunch.preset --assets /data/stompcell/assets --cell /data/stompcell/bin/stompcell-cell
+```
+
+The guest's sound card is driven by `drivers/virtio-snd`, a full-duplex io-snd driver for virtio-sound written for Stompcell; io-snd starts with it at boot.
+
 Host build and tests (no QNX needed): `cmake -S . -B build/host && cmake --build build/host && ctest --test-dir build/host`. The same 31 tests run on the QNX target (`/data/stompcell/tests`).
 
 ## Repository
@@ -112,7 +123,8 @@ Host build and tests (no QNX needed): `cmake -S . -B build/host && cmake --build
 | `dsp/` | neural amp wrapper (NAM A2), gate, partitioned FFT convolution, delay, reverb, output safety |
 | `core/` | stage health state machine, the conductor, presets, chain assembly, offline render |
 | `qnx/` | spine (real-time thread, admin thread, live/loop/render modes), cells, `stompcell-ctl` resource manager, HTTP bridge, timer probe |
-| `image/`, `scripts/` | image build (mkqnximage, slm, boot tick), QEMU runner, deploy |
+| `drivers/virtio-snd/` | io-snd driver for virtio-sound PCI (full duplex), its own virtio 1.x PCI transport, a diagnostic tool, test scripts |
+| `image/`, `scripts/` | image build (mkqnximage, slm, boot tick, security policy, sound), QEMU runner, deploy, comparison runs |
 | `assets/` | neural captures, cabinet IRs, DI clips, presets (sources and licences in `assets/SOURCES.md`) |
 | `tests/` | host and target tests |
 | `results/` | recorded QNX runs: report, per-block trace, audio |
@@ -122,7 +134,8 @@ Host build and tests (no QNX needed): `cmake -S . -B build/host && cmake --build
 
 - Measured in QEMU, not on hardware. The aarch64 build and a Raspberry Pi 5 image are not tested on a board.
 - Capture and cabinet changes are applied when a cell restarts; parameter changes apply between blocks.
-- Live audio input in QEMU is not wired: QNX's Intel HD Audio driver finds the emulated controller but no codec. Loop mode plays a DI file in real time instead, and the output streams to the browser from `/dev/stompcell/pcm`.
+- Live audio in QEMU goes through QEMU's and the host's sound servers: the best round trip on our machine was 15.2 ms (10 ms guest buffers), 27.2 ms with 20 ms buffers (`results/qnx-qemu-live`). QEMU delivers audio in bursts, so buffers below 10 ms underrun there; on a board with a real codec the spine's 4 ms default applies.
+- The virtio-sound driver's MSI-X path is written but untested (QEMU's `pc` machine reports no MSI-X table to pci-server); it runs on INTx. Its security policy rules for io-snd are not recorded yet.
 
 ## Credits
 

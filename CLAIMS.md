@@ -20,4 +20,6 @@ Tiers: **REPRODUCIBLE** = a command in this repository reproduces it · **RECORD
 | DigiTech's JamMan pedals ran QNX Neutrino | CITED | QNX press release, 12 Aug 2010: http://www.qnx.com/news/pr_4305_4.html |
 | Stompcell has been run on real hardware (Raspberry Pi 5 or other) | NOT CLAIMED | aarch64 toolchain file only |
 | Any comparison of QNX's performance with another operating system | NOT CLAIMED | — |
-| Live audio input/output inside QEMU | NOT CLAIMED | QNX's Intel HDA driver finds QEMU's controller but no codec; loop mode streams the output instead |
+| Our io-snd driver gives the QEMU guest a full-duplex virtio-sound card; a 1 kHz sine plays back and a 440 Hz sine records at the exact level with no clicks or gaps | RECORDED + REPRODUCIBLE | `drivers/virtio-snd/README.md` (checks 1–3, 5), `results/qnx-qemu-live/driver-checks.log`, `drivers/virtio-snd/test/wavcheck.py` |
+| Guitar played live into the guest comes back amped by Stompcell: 27.2 ms round trip with 20 ms buffers (15.2 ms with 10 ms), output matching the offline render (median correlation 0.9997 per 250 ms) | RECORDED | `results/qnx-qemu-live/` (audio in and out, `duplex-*.txt`, spine logs); `drivers/virtio-snd/test/duplexcheck.py` |
+| The driver's MSI-X path works | NOT CLAIMED | written, untested: QEMU's `pc` machine reports no MSI-X table to pci-server; all tests ran on INTx |
