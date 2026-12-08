@@ -141,10 +141,13 @@ void sc_spine_record(sc_spine *s, uint64_t p, uint64_t t0, const sc_period_repor
   if (spine_ns > atomic_load(&shm->spine_max_ns)) atomic_store(&shm->spine_max_ns, spine_ns);
   atomic_store_explicit(&shm->period, p, memory_order_release);
   if (s->trace_f)
-    fprintf(s->trace_f, "%llu,%u,%u,%.6f,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%u,%u,%u,%u,%u\n", (unsigned long long)p,
-            tr->spine_us, tr->wake_us, (double)tr->rms, tr->res[0], tr->res[1], tr->res[2], tr->res[3],
-            tr->res[4], tr->health[0], tr->health[1], tr->health[2], tr->health[3], tr->health[4],
-            tr->rtt_us[0], tr->rtt_us[1], tr->rtt_us[2], tr->rtt_us[3], tr->rtt_us[4]);
+    fprintf(s->trace_f,
+            "%llu,%.5f,%u,%u,%.6f,%.6f,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%u,%u,%u,%u,%u,%.3f,%.3f,%.3f,%.3f,%.3f\n",
+            (unsigned long long)p, (double)p * SC_BLOCK / SC_RATE, tr->spine_us, tr->wake_us,
+            (double)s->in_rms_last, (double)tr->rms, tr->res[0], tr->res[1], tr->res[2], tr->res[3], tr->res[4],
+            tr->health[0], tr->health[1], tr->health[2], tr->health[3], tr->health[4], tr->rtt_us[0],
+            tr->rtt_us[1], tr->rtt_us[2], tr->rtt_us[3], tr->rtt_us[4], (double)rep->g1[0], (double)rep->g1[1],
+            (double)rep->g1[2], (double)rep->g1[3], (double)rep->g1[4]);
 }
 
 static void write_report(const char *path, sc_spine *s, uint64_t blocks, int realtime) {
@@ -274,8 +277,10 @@ static int run_render(sc_spine *s, const char *in_path, const char *out_path, in
   float *out = calloc(w.frames ? w.frames : 1, sizeof(float));
   if (trace) {
     s->trace_f = fopen(trace, "w");
-    if (s->trace_f) fprintf(s->trace_f, "block,spine_us,wake_us,rms,r_gate,r_amp,r_cab,r_delay,r_reverb,h_gate,h_amp,h_cab,h_delay,"
-                                        "h_reverb,rtt_gate,rtt_amp,rtt_cab,rtt_delay,rtt_reverb\n");
+    if (s->trace_f)
+      fprintf(s->trace_f, "block,t,spine_us,wake_us,rms_in,rms_out,r_gate,r_amp,r_cab,r_delay,r_reverb,h_gate,h_amp,"
+                          "h_cab,h_delay,h_reverb,rtt_gate,rtt_amp,rtt_cab,rtt_delay,rtt_reverb,g_gate,g_amp,g_cab,"
+                          "g_delay,g_reverb\n");
   }
   atomic_store(&s->shm->mode, 2u);
   const uint64_t start = sc_now_ns() + 20000000ull;
