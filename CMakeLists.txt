@@ -25,11 +25,26 @@ target_compile_definitions(sc_nam_a2 PUBLIC
 target_compile_options(sc_nam_a2 PRIVATE -O3)
 target_link_libraries(sc_nam_a2 PUBLIC m)
 
+# --- third party: kissfft (BSD-3-Clause) --------------------------------------
+add_library(sc_kissfft STATIC
+  third_party/kissfft/kiss_fft.c
+  third_party/kissfft/kiss_fftr.c)
+target_include_directories(sc_kissfft PUBLIC third_party/kissfft)
+target_compile_definitions(sc_kissfft PUBLIC kiss_fft_scalar=float)
+target_compile_options(sc_kissfft PRIVATE -O3)
+
 # --- stompcell DSP + core ----------------------------------------------------
 add_library(sc_dsp STATIC
-  dsp/amp.c)
+  dsp/amp.c
+  dsp/gate.c
+  dsp/fir.c
+  dsp/conv.c
+  dsp/delay.c
+  dsp/reverb.c
+  dsp/safety.c
+  dsp/util.c)
 target_include_directories(sc_dsp PUBLIC include)
-target_link_libraries(sc_dsp PUBLIC sc_nam_a2 m)
+target_link_libraries(sc_dsp PUBLIC sc_nam_a2 sc_kissfft m)
 target_compile_options(sc_dsp PRIVATE ${SC_WARN})
 
 if(SC_BUILD_TESTS)
@@ -44,4 +59,5 @@ if(SC_BUILD_TESTS)
     add_test(NAME ${name} COMMAND test_${name})
   endfunction()
   sc_test(amp)
+  sc_test(dsp)
 endif()
