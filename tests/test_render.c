@@ -48,7 +48,7 @@ SC_TEST(render_kill_amp_never_silent) {
   sc_render_opts o = {0};
   o.assets_dir = SC_ASSETS;
   o.preset_path = SC_ASSETS "/presets/crunch.preset";
-  o.in_path = SC_ASSETS "/di/mayer.wav";
+  o.in_path = SC_ASSETS "/di/riff-clean.wav";
   o.out_path = TMP "/kill.wav";
   o.faults[o.nfaults++] = "amp:dead@1.0-2.0";
   o.faults[o.nfaults++] = "cab:hang@4.0";
