@@ -11,15 +11,17 @@
  *   echo 0.35 > /dev/stompcell/param/reverb.mix
  *   echo kill > /dev/stompcell/cell/amp
  */
+/* iofunc.h first: it makes RESMGR_OCB_T an iofunc_ocb_t for the headers after it */
+#include <sys/iofunc.h>
+#include <sys/dispatch.h>
+#include <sys/neutrino.h>
+#include <sys/resmgr.h>
+
 #include <errno.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/dispatch.h>
-#include <sys/iofunc.h>
-#include <sys/neutrino.h>
-#include <sys/resmgr.h>
 #include <unistd.h>
 
 #include "sc_shm.h"
