@@ -11,6 +11,7 @@ Category: **Robotics & Medical** ("real-time applications where timing, safety, 
 | **Potential impact: a real problem in a QNX market, and why an RTOS** | README intro and *How it works*; the site's *Why a real-time OS* section; QNX has shipped in guitar pedals before (DigiTech JamMan, `CLAIMS.md`) |
 | **Innovation & AI creativity** | the neural amp (NAM A2) runs inside a hard per-block deadline, with a smaller network of the same capture as its in-spine fallback ("degrade, don't drop"); `core/conductor.c`, `core/stages.c` |
 | **Bonus: QNX-specific technologies** | message passing, pulses, `_NTO_CHF_FIXED_PRIORITY`, `SCHED_SPORADIC`, run masks, resource manager, slm, `procnto -C`, timer tolerance, security policies with a type per process, an io-snd audio driver on libpci started from the IFS at boot (`qnx/`, `image/`, `image/secpol/`, `docs/security.md`, `drivers/virtio-snd/`) |
+| **Verify it yourself, without installing anything** | comment on [issue #1](https://github.com/RaYYeR220/stompcell/issues/1): CI builds with qcc, boots QNX 8.0 in QEMU/KVM, runs the tests on the target, renders your faults and replies with the results (`.github/workflows/qnx.yml`, `scripts/ci/`); the site [stompcell.vercel.app](https://stompcell.vercel.app) plays the recorded runs |
 | **Bonus: codelab** | `codelab/pass-an-audio-block-between-processes.md` with `codelab/blockpass/` |
 | **Video under 3 minutes, on YouTube** | linked in the submission |
 | **Open-source licence visible** | `LICENSE` (MIT) |
