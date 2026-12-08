@@ -55,6 +55,7 @@ list=local/snippets/data_files.custom
     (cd "$src/web/dist" && find . -type f) | while read -r f; do echo "stompcell/web/${f#./}=$src/web/dist/${f#./}"; done
   fi
 } > "$list"
+[ -d "$src/web/dist" ] || echo "note: web/dist is missing, so the image will serve no site or board (run: node web/build.mjs)" >&2
 # libasound also in /system/lib, on the default library path: slm starts the
 # spine directly (no shell to set LD_LIBRARY_PATH; see image/slm.custom)
 echo "lib/libasound.so.5=$QNX_TARGET/x86_64/lib/libasound.so.5" > local/snippets/system_files.custom

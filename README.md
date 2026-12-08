@@ -81,11 +81,12 @@ Faults: amp kill at 3.0 s, cab hang at 7.0 s, reverb garbage at 9.5 s.
 
 ## Run it
 
-You need the free QNX Everywhere licence (QNX SDP 8.0) and a Linux host or WSL2 with KVM.
+You need the free QNX Everywhere licence (QNX SDP 8.0), a Linux host or WSL2 with KVM, QEMU, CMake + Ninja, and Node 18+ for the site.
 
 ```sh
 source ~/qnx800/qnxsdp-env.sh
 cmake -S . -B build/qnx-x86_64 -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/qnx-x86_64.cmake && cmake --build build/qnx-x86_64
+node web/build.mjs                                             # the site and the board the image serves on :8080
 scripts/make-image.sh ~/stompcell-image build/qnx-x86_64      # mkqnximage + Stompcell + 10 kHz tick
 scripts/qemu-run.sh ~/stompcell-image                          # boots into the engine; ssh -p 2222 root@localhost
 ```

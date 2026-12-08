@@ -17,6 +17,7 @@ build="$RUNNER_TEMP/qnx-build"
 cmake -S "$src" -B "$build" -G Ninja -DCMAKE_TOOLCHAIN_FILE="$src/cmake/qnx-x86_64.cmake" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$build"
 
+node "$src/web/build.mjs" > /dev/null
 img="$RUNNER_TEMP/image"
 SC_AUTOSTART=no "$src/scripts/make-image.sh" "$img" "$build"
 "$src/scripts/qemu-run.sh" "$img"
