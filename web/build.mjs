@@ -479,6 +479,8 @@ out('index.html', render(path.join(SRC, 'index.html'), {
 out('board/index.html', render(path.join(SRC, 'board.html'), { 'board.meta': json(meta).replace(/</g, '\\u003c') }));
 for (const dir of ['css', 'js']) for (const f of fs.readdirSync(path.join(SRC, dir))) out(`${dir}/${f}`, fs.readFileSync(path.join(SRC, dir, f)));
 out('favicon.svg', fs.readFileSync(path.join(SRC, 'favicon.svg')));
+// static hosting config travels with the build: `vercel deploy web/dist`
+out('vercel.json', fs.readFileSync(path.join(path.dirname(SRC), 'vercel.json')));
 out('audio/fault-run.mp3', fs.readFileSync(path.join(RUNS.fault, 'output.mp3')));
 out('audio/clean-run.mp3', fs.readFileSync(path.join(RUNS.clean, 'output.mp3')));
 for (const n of CMP) out(`audio/compare-${n}.mp3`, fs.readFileSync(path.join(CMP_DIR, n, 'output.mp3')));
