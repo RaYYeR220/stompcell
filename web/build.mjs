@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 const WEB = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(WEB, '..');
 const SRC = path.join(WEB, 'src');
-const DIST = path.join(WEB, 'dist');
+const DIST = process.argv[2] ? path.resolve(process.argv[2]) : path.join(WEB, 'dist'); // node web/build.mjs [out-dir]
 const REPO = 'https://github.com/RaYYeR220/stompcell';
 const BLOB = `${REPO}/blob/main`;
 const STAGES = ['gate', 'amp', 'cab', 'delay', 'reverb'];
