@@ -100,7 +100,11 @@ if(SC_IS_QNX)
     target_link_libraries(stompcell-spine PRIVATE asound)
   endif()
 
-  install(TARGETS stompcell-spine stompcell-cell sc-render RUNTIME DESTINATION bin)
+  add_executable(stompcell-ctl qnx/ctl/ctl.c)
+  target_link_libraries(stompcell-ctl PRIVATE sc_qnx)
+  target_compile_options(stompcell-ctl PRIVATE ${SC_WARN})
+
+  install(TARGETS stompcell-spine stompcell-cell stompcell-ctl sc-render RUNTIME DESTINATION bin)
 endif()
 
 if(SC_BUILD_TESTS)
