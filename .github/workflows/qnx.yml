@@ -10,8 +10,9 @@ name: qnx
 #     /stompcell preset=lead clip=riff-heavy delay:late@2-6
 #
 # The QNX SDP is licensed per developer and is never published by this
-# workflow: it is fetched from a private location (QNX_SDP_URL, read with
-# QNX_SDP_TOKEN) as an archive encrypted with QNX_SDP_KEY. Runs triggered
+# workflow: it is fetched from a private repository (QNX_SDP_REPO, read with
+# the deploy key QNX_SDP_DEPLOY_KEY) as an archive encrypted with
+# QNX_SDP_KEY; scripts/ci/pack-sdp.sh makes it. Runs triggered
 # from forks get no secrets and skip the QNX job.
 
 on:
@@ -75,8 +76,8 @@ jobs:
 
       - name: Fetch the QNX SDP (private, encrypted)
         env:
-          QNX_SDP_URL: ${{ secrets.QNX_SDP_URL }}
-          QNX_SDP_TOKEN: ${{ secrets.QNX_SDP_TOKEN }}
+          QNX_SDP_REPO: ${{ secrets.QNX_SDP_REPO }}
+          QNX_SDP_DEPLOY_KEY: ${{ secrets.QNX_SDP_DEPLOY_KEY }}
           QNX_SDP_KEY: ${{ secrets.QNX_SDP_KEY }}
         run: scripts/ci/fetch-sdp.sh
 
