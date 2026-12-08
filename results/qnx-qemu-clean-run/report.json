@@ -1,0 +1,48 @@
+{
+  "os": "QNX",
+  "mode": "render",
+  "realtime_pacing": true,
+  "preset": "crunch",
+  "blocks": 9000,
+  "seconds": 12.000,
+  "silent_blocks": 0,
+  "scrubbed": 0,
+  "spine_overruns": 243,
+  "spine_max_us": 54059.6,
+  "stages": {
+    "gate": {"ok": 8565, "late": 60, "dead": 0, "garbage": 0, "skipped": 375, "benched": 1, "recovered": 2, "kills": 0, "processes": 1, "cell_max_us": 10.6, "round_trip_max_us": 3029.1, "budget_us": 100},
+    "amp": {"ok": 8578, "late": 47, "dead": 0, "garbage": 0, "skipped": 375, "benched": 1, "recovered": 2, "kills": 0, "processes": 1, "cell_max_us": 13595.0, "round_trip_max_us": 967.0, "budget_us": 700},
+    "cab": {"ok": 8576, "late": 49, "dead": 0, "garbage": 0, "skipped": 375, "benched": 1, "recovered": 2, "kills": 0, "processes": 1, "cell_max_us": 273.1, "round_trip_max_us": 509.4, "budget_us": 150},
+    "delay": {"ok": 8581, "late": 44, "dead": 0, "garbage": 0, "skipped": 375, "benched": 1, "recovered": 2, "kills": 0, "processes": 1, "cell_max_us": 5780.3, "round_trip_max_us": 1069.2, "budget_us": 100},
+    "reverb": {"ok": 8587, "late": 38, "dead": 0, "garbage": 0, "skipped": 375, "benched": 1, "recovered": 2, "kills": 0, "processes": 1, "cell_max_us": 388.6, "round_trip_max_us": 392.5, "budget_us": 150}
+  },
+  "faults": [
+  ],
+  "events": [
+    {"t": 0.0000, "stage": "gate", "from": "down", "to": "recovering"},
+    {"t": 0.0000, "stage": "amp", "from": "down", "to": "recovering"},
+    {"t": 0.0000, "stage": "cab", "from": "down", "to": "recovering"},
+    {"t": 0.0000, "stage": "delay", "from": "down", "to": "recovering"},
+    {"t": 0.0000, "stage": "reverb", "from": "down", "to": "recovering"},
+    {"t": 0.0093, "stage": "gate", "from": "recovering", "to": "live"},
+    {"t": 0.0093, "stage": "amp", "from": "recovering", "to": "live"},
+    {"t": 0.0093, "stage": "cab", "from": "recovering", "to": "live"},
+    {"t": 0.0093, "stage": "delay", "from": "recovering", "to": "live"},
+    {"t": 0.0093, "stage": "reverb", "from": "recovering", "to": "live"},
+    {"t": 2.4413, "stage": "amp", "from": "live", "to": "benched"},
+    {"t": 2.4413, "stage": "cab", "from": "live", "to": "benched"},
+    {"t": 2.4413, "stage": "delay", "from": "live", "to": "benched"},
+    {"t": 2.4413, "stage": "reverb", "from": "live", "to": "benched"},
+    {"t": 2.4427, "stage": "gate", "from": "live", "to": "benched"},
+    {"t": 2.9413, "stage": "amp", "from": "benched", "to": "recovering"},
+    {"t": 2.9413, "stage": "cab", "from": "benched", "to": "recovering"},
+    {"t": 2.9413, "stage": "delay", "from": "benched", "to": "recovering"},
+    {"t": 2.9413, "stage": "reverb", "from": "benched", "to": "recovering"},
+    {"t": 2.9427, "stage": "gate", "from": "benched", "to": "recovering"},
+    {"t": 2.9520, "stage": "amp", "from": "recovering", "to": "live"},
+    {"t": 2.9520, "stage": "cab", "from": "recovering", "to": "live"},
+    {"t": 2.9520, "stage": "delay", "from": "recovering", "to": "live"},
+    {"t": 2.9520, "stage": "reverb", "from": "recovering", "to": "live"},
+    {"t": 2.9533, "stage": "gate", "from": "recovering", "to": "live"}
+  ]
+}
