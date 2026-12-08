@@ -10,6 +10,8 @@
 #   libasound also goes to /system/lib
 # - slm: image/slm.custom starts spine (loop mode), stompcell-ctl, bridge
 #   (SC_AUTOSTART=no leaves them out, for scripted renders and CI)
+# - sound: io-snd with Stompcell's virtio-sound driver (drivers/virtio-snd)
+#   in the IFS, started at boot (SC_SOUND=no leaves it out)
 # - procnto -C <tick-hz>: the system tick. The default 1 kHz rounds every
 #   timer to 1 ms, coarser than Stompcell's 1.33 ms block; 10 kHz gives
 #   100 us timer granularity (see `sc-timerprobe`).
@@ -89,5 +91,15 @@ mkqnximage --noprompt "${force[@]}" --type=qemu --arch=x86_64 --python=yes --slm
 # --- boot customization: raise the system tick, rebuild the IFS -----------
 sed -i -E "s/procnto-smp-instr( -C [0-9]+)? -mr/procnto-smp-instr -C ${tick} -mr/" output/build/ifs.build
 grep -q "procnto-smp-instr -C ${tick}" output/build/ifs.build
+
+# --- sound: io-snd with the virtio-sound driver, started at boot -----------
+# (drivers/virtio-snd; QEMU needs -device virtio-sound-pci: qemu-run.sh --audio)
+sound=no
+if [ "${SC_SOUND:-yes}" != no ]; then
+  export VSND_SRC="$src/drivers/virtio-snd" VSND_BUILD="$img/local/vsnd"
+  make -s -C "$VSND_SRC" OUT="$VSND_BUILD"
+  grep -q "virtio-snd: io-snd" output/build/ifs.build || cat "$VSND_SRC/virtio_snd.build" >> output/build/ifs.build
+  sound=virtio-snd
+fi
 mkifs -o output output/build/ifs.build output/ifs.bin
-echo "image ready in $img/output (procnto tick ${tick} Hz; Stompcell starts at boot; secpol ${secpol})"
+echo "image ready in $img/output (procnto tick ${tick} Hz; Stompcell starts at boot; secpol ${secpol}; sound ${sound})"

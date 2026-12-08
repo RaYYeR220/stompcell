@@ -1,12 +1,15 @@
 #!/bin/bash
 # Boot a mkqnximage QEMU image (x86_64, KVM) in the background.
 #
-#   scripts/qemu-run.sh <image-dir> [--audio none|wav:<file>|pa]
+#   scripts/qemu-run.sh <image-dir> [--audio none|pa|wav:<file>]
 #
 # ssh: ssh -p 2222 root@localhost   editor/bridge: http://localhost:8080
-# Audio: an Intel HD Audio controller with a duplex codec (QNX's
-# sndrv-ctrl-intel_hda drives it); "pa" sends it to the host's PulseAudio
-# (WSLg on Windows), "wav:<file>" records everything played.
+# Audio: a virtio-sound card (drivers/virtio-snd drives it in the guest).
+#   pa          duplex through the host's PulseAudio (WSLg on Windows): the
+#               default source is the guitar input, the default sink the amp
+#   wav:<file>  playback only, recorded to <file>
+# For the lowest latency set QEMU_PA_LATENCY_US (default 10000) and run
+# the engine with SC_LIVE_LATENCY_US=10000 or more (see drivers/virtio-snd).
 set -euo pipefail
 img=${1:?image dir}
 audio=none
@@ -14,13 +17,14 @@ audio=none
 out="$img/output"
 [ -f "$out/ifs.bin" ] || { echo "no $out/ifs.bin (build the image first)"; exit 1; }
 
+lat=${QEMU_PA_LATENCY_US:-10000}
 snd=()
 case "$audio" in
   none) ;;
-  pa) snd=(-audiodev "pa,id=snd0,server=${PULSE_SERVER:-unix:/mnt/wslg/PulseServer},timer-period=2000,out.frequency=48000,in.frequency=48000"
-           -device intel-hda -device hda-duplex,audiodev=snd0) ;;
-  wav:*) snd=(-audiodev "wav,id=snd0,path=${audio#wav:},timer-period=2000,out.frequency=48000"
-              -device intel-hda -device hda-output,audiodev=snd0) ;;
+  pa) snd=(-audiodev "pa,id=snd0,server=${PULSE_SERVER:-unix:/mnt/wslg/PulseServer},timer-period=1000,out.frequency=48000,in.frequency=48000,in.latency=$lat,out.latency=$lat"
+           -device virtio-sound-pci,audiodev=snd0,streams=2) ;;
+  wav:*) snd=(-audiodev "wav,id=snd0,path=${audio#wav:},timer-period=1000,out.frequency=48000"
+              -device virtio-sound-pci,audiodev=snd0,streams=2) ;;
   *) echo "unknown audio mode $audio"; exit 2 ;;
 esac
 
