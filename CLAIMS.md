@@ -7,6 +7,7 @@ Tiers: **REPRODUCIBLE** = a command in this repository reproduces it · **RECORD
 | Stompcell builds with qcc and runs on QNX 8.0 | REPRODUCIBLE | `cmake/qnx-x86_64.cmake`, README *Run it*; `results/*/target.txt` (`QNX stompcell 8.0.0`) |
 | Each effect runs in its own QNX process | REPRODUCIBLE | `qnx/cell/cell.c`; `pidin` on the target shows one `stompcell-cell` per stage |
 | In the fault run, 0 of 9,000 blocks were silent while the amp was killed, the cabinet hung and the reverb returned garbage | RECORDED | `results/qnx-qemu-fault-run/report.json` (`silent_blocks`), `trace.csv`, `output.mp3` |
+| With the same faults, the warm copy gives 0 dropouts where a dry bypass or no fallback give many (table in the README) | RECORDED + REPRODUCIBLE | `results/qnx-qemu-compare/compare.json`, per-run reports, traces and audio; `scripts/compare-run.sh` re-runs it on a target; `scripts/compare.py` defines the metrics |
 | A killed cell is detected by a disconnect pulse and restarted | RECORDED | `report.json` (amp `"dead": 1`, `"processes": 2`); `qnx/spine/rt.c` (`handle`), `qnx/spine/admin.c` |
 | A hung cell is killed only when it holds a block for more than 20 ms | RECORDED | `report.json` (cab `"kills": 1`); `qnx/spine/rt.c` (`rt_kill`) |
 | A cell that returns NaN or out-of-range samples never reaches the output | REPRODUCIBLE | `tests/test_conductor.c` (`garbage_never_reaches_output`), `core/conductor.c`; reverb `"garbage"` in `report.json` |

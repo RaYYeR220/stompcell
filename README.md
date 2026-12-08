@@ -4,7 +4,7 @@
 
 The amp in a modern modeller is a neural network. It is also the most complex code in the signal chain, and the one most likely to stall, run late or die. On stage that is a click, a gap, or silence. Stompcell runs each effect ("stomp") as its own QNX process ("cell"). Every 1.33 ms block, a supervisor (the "spine") hands each cell its 64 samples by message passing. If a cell answers late, hangs, crashes or returns garbage, the spine plays a warm copy of the same tone for that block, sets the cell aside, restarts it if it is stuck, and crossfades it back in eight blocks later. The block is never empty.
 
-In the recorded run below the amp process is killed with `SIGKILL`, the cabinet hangs, and the reverb returns NaNs, all in the same 12 seconds of guitar. Zero blocks come out silent.
+In the recorded run below the amp process is killed with `SIGKILL`, the cabinet hangs, and the reverb returns NaNs, all in the same 12 seconds of guitar. Zero blocks come out silent. Played again with the failed stage simply bypassed, or with nothing in its place, the same faults leave audible holes: the comparison is measured below.
 
 ![signal chain](docs/chain.svg)
 
