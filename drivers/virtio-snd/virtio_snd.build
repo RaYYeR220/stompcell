@@ -1,0 +1,30 @@
+###########################################################################
+## virtio-snd: io-snd with the virtio-sound PCI driver (QNX 8.0, x86_64)
+##
+## Append to an IFS buildfile (e.g. a mkqnximage output/build/ifs.build)
+## and rebuild it. mkifs expands environment variables, so point these two
+## at the driver before running it:
+##   export VSND_BUILD=<dir make wrote to>  VSND_SRC=<this directory>
+##   mkifs -o output output/build/ifs.build output/ifs.bin
+## Everything lands in /proc/boot (mkqnximage images link /etc to /data).
+## Needs pci-server running (mkqnximage images start it from slm).
+###########################################################################
+
+[+script] vsnd-start = {
+    waitfor /dev/pci 10
+    # io-snd goes to the background once /dev/snd/* exist
+    io-snd -c /proc/boot/io_snd_virtio.conf
+}
+
+[uid=0 gid=0 perms=0755]
+io-snd=sbin/io-snd
+wave=usr/bin/wave
+waverec=usr/bin/waverec
+vsnd-info=${VSND_BUILD}/vsnd-info
+libasound.so.5=lib/libasound.so.5
+sndrv-ctrl-virtio_snd.so=${VSND_BUILD}/sndrv-ctrl-virtio_snd.so
+# io-snd loads its software mixer module at startup even when it is disabled
+snd-swmix.so=lib/dll/snd-swmix.so
+
+[uid=0 gid=0 perms=0644]
+io_snd_virtio.conf=${VSND_SRC}/io_snd_virtio.conf
