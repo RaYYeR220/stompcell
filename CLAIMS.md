@@ -1,0 +1,21 @@
+# Claims and their evidence
+
+Tiers: **REPRODUCIBLE** = a command in this repository reproduces it · **RECORDED** = measured on our QNX target, raw data in `results/` · **CITED** = from a public source, linked · **NOT CLAIMED** = we do not say this.
+
+| Claim | Tier | Evidence |
+|---|---|---|
+| Stompcell builds with qcc and runs on QNX 8.0 | REPRODUCIBLE | `cmake/qnx-x86_64.cmake`, README *Run it*; `results/*/target.txt` (`QNX stompcell 8.0.0`) |
+| Each effect runs in its own QNX process | REPRODUCIBLE | `qnx/cell/cell.c`; `pidin` on the target shows one `stompcell-cell` per stage |
+| In the fault run, 0 of 9,000 blocks were silent while the amp was killed, the cabinet hung and the reverb returned garbage | RECORDED | `results/qnx-qemu-fault-run/report.json` (`silent_blocks`), `trace.csv`, `output.mp3` |
+| A killed cell is detected by a disconnect pulse and restarted | RECORDED | `report.json` (amp `"dead": 1`, `"processes": 2`); `qnx/spine/rt.c` (`handle`), `qnx/spine/admin.c` |
+| A hung cell is killed only when it holds a block for more than 20 ms | RECORDED | `report.json` (cab `"kills": 1`); `qnx/spine/rt.c` (`rt_kill`) |
+| A cell that returns NaN or out-of-range samples never reaches the output | REPRODUCIBLE | `tests/test_conductor.c` (`garbage_never_reaches_output`), `core/conductor.c`; reverb `"garbage"` in `report.json` |
+| The conductor never outputs a silent block under random faults | REPRODUCIBLE | `tests/test_conductor.c` (`random_faults_property`, 20,000 blocks) |
+| The neural amp output matches NeuralAmpModelerCore | REPRODUCIBLE | `tests/test_amp.c` (ESR below −100 dB against the reference outputs) |
+| The same 27 tests pass on the host and on the QNX target | REPRODUCIBLE | `ctest`; `/data/stompcell/tests/test_*` on the target |
+| Timings in `results/` (spine time, round trips, late blocks) | RECORDED | `trace.csv`; QNX 8.0 in QEMU with KVM, Windows 11 + WSL2 host; our software only |
+| The default 1 ms tick rounds timers to 1 ms on this target; 10 kHz gives 100 µs | REPRODUCIBLE | `qnx/tools/timerprobe.c` (`sc-timerprobe`) |
+| DigiTech's JamMan pedals ran QNX Neutrino | CITED | QNX press release, 12 Aug 2010: http://www.qnx.com/news/pr_4305_4.html |
+| Stompcell has been run on real hardware (Raspberry Pi 5 or other) | NOT CLAIMED | aarch64 toolchain file only |
+| Any comparison of QNX's performance with another operating system | NOT CLAIMED | — |
+| Live audio input/output inside QEMU | NOT CLAIMED | QNX's Intel HDA driver finds QEMU's controller but no codec; loop mode streams the output instead |

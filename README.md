@@ -44,7 +44,7 @@ echo kill > /dev/stompcell/cell/amp           # kill the amp process; listen: no
 
 ## Results
 
-Recorded on QNX 8.0 (procnto 8.0.6 kernel) in QEMU with KVM, on a Windows 11 desktop under WSL2, so inside two layers of virtualization. These are our own software's timings; the host occasionally stalls the virtual CPUs for several milliseconds, and those stalls show up as late blocks. Every late block was played by the spine's copy of the same stage. Raw data: [`results/`](results/).
+Recorded on QNX 8.0 (SDP 8.0 with current patches; `uname -a` is in each `target.txt`) in QEMU with KVM, on a Windows 11 desktop under WSL2, so inside two layers of virtualization. These are our own software's timings; the host occasionally stalls the virtual CPUs for several milliseconds, and those stalls show up as late blocks. Every late block was played by the spine's copy of the same stage. Raw data: [`results/`](results/).
 
 <!-- results:begin -->
 **qnx-qemu-fault-run** (faults injected): 9,000 blocks = 12.0 s, **0 silent blocks**, 0 samples scrubbed. Spine time per block p50 512 µs, p99 1592 µs (block period 1,333 µs); block start delay p50 101 µs, p99 546 µs.
