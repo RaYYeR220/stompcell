@@ -1,0 +1,18 @@
+<!-- Stompcell: boot straight into the engine. -->
+  <SLM:component name="stompcell-spine">
+    <SLM:depend>root-fs</SLM:depend>
+    <SLM:command>/data/stompcell/image/run-stompcell.sh</SLM:command>
+    <SLM:args>spine</SLM:args>
+    <SLM:waitfor wait="pathname">/dev/shmem/stompcell</SLM:waitfor>
+  </SLM:component>
+  <SLM:component name="stompcell-ctl">
+    <SLM:depend>stompcell-spine</SLM:depend>
+    <SLM:command>/data/stompcell/image/run-stompcell.sh</SLM:command>
+    <SLM:args>ctl</SLM:args>
+    <SLM:waitfor wait="pathname">/dev/stompcell/status</SLM:waitfor>
+  </SLM:component>
+  <SLM:component name="stompcell-bridge">
+    <SLM:depend>stompcell-ctl</SLM:depend>
+    <SLM:command>/data/stompcell/image/run-stompcell.sh</SLM:command>
+    <SLM:args>bridge</SLM:args>
+  </SLM:component>
