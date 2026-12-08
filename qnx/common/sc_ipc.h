@@ -107,6 +107,7 @@ typedef struct {
 } sc_event_rec;
 
 #define SC_EVENT_LEN 256
+#define SC_PCM_RING (SC_RATE * 4) /* 4 s of output */
 
 typedef struct {
   uint32_t magic, version;
@@ -120,13 +121,17 @@ typedef struct {
   _Atomic uint64_t scrubbed;
   _Atomic uint64_t spine_max_ns;
   _Atomic uint64_t overruns;   /* blocks the spine itself finished after the next one was due */
-  _Atomic uint32_t mode;       /* 0 idle, 1 live, 2 render */
+  _Atomic uint32_t mode;       /* 0 idle, 1 live, 2 render, 3 loop */
   _Atomic int32_t spine_pid;
   sc_fsm fsm[SC_N_STAGES];     /* copied after every block */
   sc_trace_rec trace[SC_TRACE_LEN];
   _Atomic uint32_t trace_head;
   sc_event_rec events[SC_EVENT_LEN];
   _Atomic uint32_t event_head;
+
+  /* output audio for listeners (loop mode): mono int16 at SC_RATE */
+  _Atomic uint64_t pcm_write; /* samples written since start */
+  int16_t pcm[SC_PCM_RING];
 } sc_shm;
 
 #endif

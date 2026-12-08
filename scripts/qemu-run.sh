@@ -18,9 +18,9 @@ snd=()
 case "$audio" in
   none) ;;
   pa) snd=(-audiodev "pa,id=snd0,server=${PULSE_SERVER:-unix:/mnt/wslg/PulseServer},timer-period=2000,out.frequency=48000,in.frequency=48000"
-           -device ich9-intel-hda -device hda-duplex,audiodev=snd0) ;;
+           -device intel-hda -device hda-duplex,audiodev=snd0) ;;
   wav:*) snd=(-audiodev "wav,id=snd0,path=${audio#wav:},timer-period=2000,out.frequency=48000"
-              -device ich9-intel-hda -device hda-duplex,audiodev=snd0) ;;
+              -device intel-hda -device hda-output,audiodev=snd0) ;;
   *) echo "unknown audio mode $audio"; exit 2 ;;
 esac
 

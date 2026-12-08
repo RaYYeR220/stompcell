@@ -189,6 +189,80 @@ static void write_report(const char *path, sc_spine *s, uint64_t blocks, int rea
   fclose(f);
 }
 
+/* Parameter edits from the control process: cells apply them when their next
+ * block arrives; the spine applies them to its fallbacks and output gain
+ * here, between blocks. Captures and cabinets are not swapped live. */
+static void apply_preset_changes(sc_spine *s) {
+  uint32_t gen = atomic_load_explicit(&s->shm->preset_gen, memory_order_acquire);
+  if (gen == s->preset_gen || (gen & 1u)) return;
+  sc_preset p;
+  if (sc_shm_read_preset(s->shm, &p, &gen) != 0) return;
+  for (int k = 0; k < SC_N_STAGES; k++) sc_stage_apply(s->chain->fallback[k], &p);
+  s->chain->out_gain = sc_db_to_lin(p.out_db);
+  s->chain->preset = p;
+  s->preset_gen = gen;
+}
+
+/* Write a block of output into the shared PCM ring the bridge streams from. */
+static void pcm_push(sc_shm *shm, const float *o, int n) {
+  uint64_t w = atomic_load_explicit(&shm->pcm_write, memory_order_relaxed);
+  for (int i = 0; i < n; i++) {
+    long v = lrintf(o[i] * 32767.0f);
+    shm->pcm[(w + (uint64_t)i) % SC_PCM_RING] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+  }
+  atomic_store_explicit(&shm->pcm_write, w + (uint64_t)n, memory_order_release);
+}
+
+static volatile sig_atomic_t g_stop_loop;
+static void on_stop(int sig) {
+  (void)sig;
+  g_stop_loop = 1;
+}
+
+/* Loop mode: play a DI file through the chain forever, in real time, as if
+ * it came from an input. Output goes to the shared PCM ring; parameter and
+ * fault edits arrive through /dev/stompcell. */
+static int run_loop(sc_spine *s, const char *in_path) {
+  sc_wav w;
+  char err[256];
+  if (sc_wav_read(in_path, &w, err, sizeof(err)) != 0 || w.frames < SC_BLOCK) {
+    fprintf(stderr, "spine: %s\n", err);
+    return 2;
+  }
+  signal(SIGINT, on_stop);
+  signal(SIGTERM, on_stop);
+  atomic_store(&s->shm->mode, 3u);
+  const uint64_t start = sc_now_ns() + 20000000ull;
+  size_t pos = 0;
+  float in[SC_BLOCK], mid[SC_BLOCK], o[SC_BLOCK];
+  for (uint64_t p = 0; !g_stop_loop; p++) {
+    for (int i = 0; i < SC_BLOCK; i++) {
+      in[i] = w.samples[pos++];
+      if (pos >= w.frames) pos = 0;
+    }
+    double ein = 0.0;
+    for (int i = 0; i < SC_BLOCK; i++) ein += (double)in[i] * in[i];
+    s->in_rms_last = (float)sqrt(ein / SC_BLOCK);
+    const uint64_t t0 = start + p * SC_PERIOD_NS;
+    struct timespec ts = {(time_t)(t0 / 1000000000ull), (long)(t0 % 1000000000ull)};
+    clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, NULL);
+    const uint64_t woke = sc_now_ns();
+    s->wake_ns = woke > t0 ? woke - t0 : 0;
+    apply_preset_changes(s);
+    sc_rt_drain(&s->rt);
+    sc_period_report rep;
+    sc_conductor_run(&s->chain->conductor, in, mid, SC_BLOCK, p, t0 + s->wake_ns, &sc_rt_ops, &s->rt, &rep);
+    atomic_fetch_add(&s->shm->scrubbed, (uint64_t)sc_chain_post(s->chain, mid, o, SC_BLOCK));
+    pcm_push(s->shm, o, SC_BLOCK);
+    const uint64_t t1 = sc_now_ns();
+    if (t1 > t0 + SC_PERIOD_NS) atomic_fetch_add(&s->shm->overruns, 1);
+    sc_spine_record(s, p, t0, &rep, o, SC_BLOCK, t1 - t0);
+  }
+  atomic_store(&s->shm->mode, 0u);
+  sc_wav_free(&w);
+  return 0;
+}
+
 static int run_render(sc_spine *s, const char *in_path, const char *out_path, int realtime,
                       const char *report, const char *trace) {
   sc_wav w;
@@ -267,6 +341,7 @@ static void usage(void) {
 
 int main(int argc, char **argv) {
   const char *assets = "/data/stompcell/assets", *cell = "/data/stompcell/bin/stompcell-cell";
+  const char *loop_path = NULL;
   const char *preset_path = NULL, *in_path = NULL, *out_path = NULL, *report = NULL, *trace = NULL, *device = NULL;
   int live = 0, realtime = 1, cpu = 1;
   int keep_awake = 1;
@@ -277,6 +352,7 @@ int main(int argc, char **argv) {
       in_path = argv[++i];
       out_path = argv[++i];
     } else if (!strcmp(a, "--live")) live = 1;
+    else if (!strcmp(a, "--loop") && i + 1 < argc) loop_path = argv[++i];
     else if (!strcmp(a, "--fast")) realtime = 0;
     else if (!strcmp(a, "--preset") && i + 1 < argc) preset_path = argv[++i];
     else if (!strcmp(a, "--assets") && i + 1 < argc) assets = argv[++i];
@@ -297,7 +373,7 @@ int main(int argc, char **argv) {
       return 2;
     }
   }
-  if (!live && !in_path) {
+  if (!live && !in_path && !loop_path) {
     usage();
     return 2;
   }
@@ -371,6 +447,8 @@ int main(int argc, char **argv) {
   int rc;
   if (live)
     rc = sc_spine_live(&s, device);
+  else if (loop_path)
+    rc = run_loop(&s, loop_path);
   else
     rc = run_render(&s, in_path, out_path, realtime, report, trace);
 

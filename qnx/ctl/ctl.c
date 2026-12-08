@@ -7,6 +7,7 @@
  *                                  hang | late | garbage | heal
  *   /dev/stompcell/status          read: JSON snapshot of the engine
  *   /dev/stompcell/trace           read: the last blocks as CSV
+ *   /dev/stompcell/pcm             read: the output audio, mono s16le 48 kHz (loop mode)
  *
  *   echo 0.35 > /dev/stompcell/param/reverb.mix
  *   echo kill > /dev/stompcell/cell/amp
@@ -29,7 +30,7 @@
 #define ROOT "/dev/stompcell"
 #define OUT_MAX 65536
 
-typedef enum { F_PRESET, F_PARAM, F_CELL, F_STATUS, F_TRACE } ftype;
+typedef enum { F_PRESET, F_PARAM, F_CELL, F_STATUS, F_TRACE, F_PCM } ftype;
 
 typedef struct {
   iofunc_attr_t attr; /* must be first: the OCB's attr points here */
@@ -75,11 +76,11 @@ static void render_cell(sbuf *b, int k) {
 }
 
 static void render_status(sbuf *b) {
-  static const char *modes[] = {"idle", "live", "render"};
+  static const char *modes[] = {"idle", "live", "render", "loop"};
   uint32_t mode = atomic_load(&g_shm->mode);
   sb_printf(b, "{\"mode\":\"%s\",\"block\":%llu,\"silent_blocks\":%llu,\"scrubbed\":%llu,\"overruns\":%llu,"
                "\"spine_max_us\":%.1f,\"spine_pid\":%d,\"preset\":\"%s\",\"cells\":[",
-            modes[mode < 3 ? mode : 0], (unsigned long long)atomic_load(&g_shm->period),
+            modes[mode < 4 ? mode : 0], (unsigned long long)atomic_load(&g_shm->period),
             (unsigned long long)atomic_load(&g_shm->silent_blocks), (unsigned long long)atomic_load(&g_shm->scrubbed),
             (unsigned long long)atomic_load(&g_shm->overruns), (double)atomic_load(&g_shm->spine_max_ns) / 1000.0,
             atomic_load(&g_shm->spine_pid), g_shm->preset.name);
@@ -136,6 +137,7 @@ static size_t render(const sc_file *f, char *out, size_t cap) {
     case F_CELL: render_cell(&b, f->index); break;
     case F_STATUS: render_status(&b); break;
     case F_TRACE: render_trace(&b); break;
+    case F_PCM: break;
   }
   return b.len;
 }
@@ -176,10 +178,31 @@ static int apply_write(const sc_file *f, char *text) {
 
 /* ---- resource manager callbacks ----------------------------------------- */
 
+/* /dev/stompcell/pcm: mono 16-bit samples of the spine's output. The file
+ * offset counts samples since the spine started (in bytes); a new reader
+ * starts 250 ms behind the newest sample, a reader that fell more than the
+ * ring behind skips ahead. Reads never block: no new audio, no bytes. */
+static int read_pcm(resmgr_context_t *ctp, io_read_t *msg, RESMGR_OCB_T *ocb) {
+  static int16_t out[SC_PCM_RING / 4];
+  const uint64_t w = atomic_load_explicit(&g_shm->pcm_write, memory_order_acquire);
+  uint64_t r = (uint64_t)ocb->offset / 2;
+  if (ocb->offset == 0 || w - r > SC_PCM_RING - SC_RATE) r = w > SC_RATE / 4 ? w - SC_RATE / 4 : 0;
+  uint64_t n = w > r ? w - r : 0;
+  if (n > msg->i.nbytes / 2) n = msg->i.nbytes / 2;
+  if (n > sizeof(out) / 2) n = sizeof(out) / 2;
+  for (uint64_t i = 0; i < n; i++) out[i] = g_shm->pcm[(r + i) % SC_PCM_RING];
+  ocb->offset = (off_t)((r + n) * 2);
+  _IO_SET_READ_NBYTES(ctp, n * 2);
+  if (!n) return _RESMGR_NPARTS(0);
+  SETIOV(ctp->iov, out, n * 2);
+  return _RESMGR_NPARTS(1);
+}
+
 static int io_read(resmgr_context_t *ctp, io_read_t *msg, RESMGR_OCB_T *ocb) {
   int status = iofunc_read_verify(ctp, msg, ocb, NULL);
   if (status != EOK) return status;
   if ((msg->i.xtype & _IO_XTYPE_MASK) != _IO_XTYPE_NONE) return ENOSYS;
+  if (((const sc_file *)ocb->attr)->type == F_PCM) return read_pcm(ctp, msg, ocb);
   static char out[OUT_MAX];
   const sc_file *f = (const sc_file *)ocb->attr;
   size_t len = render(f, out, sizeof(out));
@@ -250,6 +273,7 @@ int main(void) {
   attach(dpp, ROOT "/preset", F_PRESET, 0, 0664);
   attach(dpp, ROOT "/status", F_STATUS, 0, 0444);
   attach(dpp, ROOT "/trace", F_TRACE, 0, 0444);
+  attach(dpp, ROOT "/pcm", F_PCM, 0, 0444);
   const char *const *keys = sc_preset_keys();
   for (int i = 0; keys[i]; i++) {
     snprintf(path, sizeof(path), ROOT "/param/%s", keys[i]);

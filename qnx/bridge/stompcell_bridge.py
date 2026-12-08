@@ -6,6 +6,7 @@ Runs on the QNX target as an unprivileged process. It only reads and writes
 
   GET  /api/status            engine snapshot (JSON)
   GET  /api/stream            the same snapshot every 100 ms (server-sent events)
+  GET  /api/audio.wav         the engine's output, live (loop mode), as an endless WAV
   GET  /api/preset            the preset in key = value form
   POST /api/param/<key>       body: the new value          (e.g. reverb.mix)
   POST /api/cell/<stage>      body: kill|crash|hang|late|garbage|heal
@@ -71,6 +72,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, read(ROOT + "/trace"), "text/csv")
             if self.path == "/api/stream":
                 return self._stream()
+            if self.path.split("?")[0] == "/api/audio.wav":
+                return self._audio()
             return self._static()
         except OSError as e:
             return self._send(503, json.dumps({"error": str(e)}))
@@ -87,6 +90,31 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.write(b"data: " + status.encode() + b"\n\n")
                 self.wfile.flush()
                 time.sleep(0.1)
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            return
+
+    def _audio(self):
+        """The engine's output, live, as an endless 48 kHz mono WAV stream."""
+        self.send_response(200)
+        self.send_header("Content-Type", "audio/wav")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+        rate, size = 48000, 0x7FFFFFF0
+        header = (b"RIFF" + (size + 36).to_bytes(4, "little") + b"WAVEfmt " + (16).to_bytes(4, "little")
+                  + (1).to_bytes(2, "little") + (1).to_bytes(2, "little") + rate.to_bytes(4, "little")
+                  + (rate * 2).to_bytes(4, "little") + (2).to_bytes(2, "little") + (16).to_bytes(2, "little")
+                  + b"data" + size.to_bytes(4, "little"))
+        try:
+            self.wfile.write(header)
+            with open(ROOT + "/pcm", "rb", buffering=0) as pcm:
+                while True:
+                    chunk = pcm.read(9600)
+                    if chunk:
+                        self.wfile.write(chunk)
+                        self.wfile.flush()
+                    else:
+                        time.sleep(0.02)
         except (BrokenPipeError, ConnectionResetError, OSError):
             return
 

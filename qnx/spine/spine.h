@@ -12,6 +12,7 @@ typedef struct {
   sc_health prev_health[SC_N_STAGES];
   float in_rms_last;
   uint64_t wake_ns;
+  uint32_t preset_gen; /* last preset generation applied to the fallbacks */
   FILE *trace_f;
 } sc_spine;
 
