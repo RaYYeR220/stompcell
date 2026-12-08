@@ -1,0 +1,118 @@
+# Stompcell
+
+**A neural guitar amp for QNX 8.0 where every effect runs in its own process, and a crash never reaches your ears.**
+
+The amp in a modern modeller is a neural network. It is also the most complex code in the signal chain, and the one most likely to stall, run late or die. On stage that is a click, a gap, or silence. Stompcell runs each effect ("stomp") as its own QNX process ("cell"). Every 1.33 ms block, a supervisor (the "spine") hands each cell its 64 samples by message passing. If a cell answers late, hangs, crashes or returns garbage, the spine plays a warm copy of the same tone for that block, sets the cell aside, restarts it if it is stuck, and crossfades it back in eight blocks later. The block is never empty.
+
+In the recorded run below the amp process is killed with `SIGKILL`, the cabinet hangs, and the reverb returns NaNs, all in the same 12 seconds of guitar. Zero blocks come out silent.
+
+![signal chain](docs/chain.svg)
+
+## How it works
+
+```
+ DI in ─▶ spine ──block──▶ cell-gate ──▶ cell-amp ──▶ cell-cab ──▶ cell-delay ──▶ cell-reverb ──▶ out
+           │  (each hand-over: MsgReply → the cell computes → MsgSend back, before its deadline)
+           └─ fallbacks, always warm: gate · amp A2-Lite (same capture) · cab FIR (same IR) · dry · dry
+```
+
+- **Isolate.** Each effect is a separate process with its own address space: `stompcell-cell amp`, `stompcell-cell cab`, … A cell sends the spine a message and stays reply-blocked; the spine's reply *is* the next block. A busy or dead cell simply has no pending message, so it cannot hold up the chain.
+- **Carry.** The spine runs a cheap copy of every stage on the same input every block (the amp's A2-Lite network of the same capture, the first 192 taps of the same cabinet, dry for delay and reverb). When a cell misses its deadline, the copy plays that block; nobody hears a gap.
+- **Hand back.** After five missed blocks in a row a cell is benched for 0.5 s; a cell that holds a block for more than 20 ms without answering is killed (`SIGKILL`), and the spine's admin thread starts a new process. A returning cell is crossfaded back in over 8 blocks.
+
+The per-block decisions are in `core/conductor.c` and `core/fsm.c`; they are plain C, tested on the host and on QNX.
+
+## What QNX does here
+
+| QNX feature | What Stompcell uses it for | Where |
+|---|---|---|
+| Native message passing (send / receive / reply) | the per-block hand-over; a cell's pending receive id *is* its readiness | `qnx/spine/rt.c`, `qnx/cell/cell.c` |
+| `_NTO_CHF_DISCONNECT` pulses | the spine learns the instant a cell process dies | `qnx/spine/rt.c` (`handle`) |
+| `_NTO_CHF_FIXED_PRIORITY` | receiving from a cell never drops the spine to the cell's priority | `qnx/spine/rt.c` (`sc_rt_init`) |
+| `SCHED_SPORADIC` | each cell gets its stage budget per block; a hung cell drops to a low priority and cannot starve the others | `qnx/cell/cell.c` (`set_sporadic`) |
+| Thread run masks | spine and cells share one core, so every hand-over is a direct context switch | `qnx/spine/spine.c`, `qnx/cell/cell.c` |
+| Resource manager | parameters, cells and live audio as files under `/dev/stompcell` | `qnx/ctl/ctl.c` |
+| `slm` + boot customization | the image boots straight into the engine; the system tick is raised to 10 kHz (`procnto -C 10000`) | `image/slm.custom`, `scripts/make-image.sh` |
+| Timer tolerance / high-resolution timers | measuring how precisely a target wakes a real-time thread | `qnx/tools/timerprobe.c` |
+
+```sh
+# on the target
+cat /dev/stompcell/status                    # JSON snapshot: every cell's health, pid, counters
+echo 0.3  > /dev/stompcell/param/reverb.mix   # change a parameter between two blocks
+echo kill > /dev/stompcell/cell/amp           # kill the amp process; listen: nothing drops
+```
+
+## Results
+
+Recorded on QNX 8.0 (procnto 8.0.6 kernel) in QEMU with KVM, on a Windows 11 desktop under WSL2, so inside two layers of virtualization. These are our own software's timings; the host occasionally stalls the virtual CPUs for several milliseconds, and those stalls show up as late blocks. Every late block was played by the spine's copy of the same stage. Raw data: [`results/`](results/).
+
+<!-- results:begin -->
+**qnx-qemu-fault-run** (faults injected): 9,000 blocks = 12.0 s, **0 silent blocks**, 0 samples scrubbed. Spine time per block p50 512 µs, p99 1592 µs (block period 1,333 µs); block start delay p50 101 µs, p99 546 µs.
+
+| cell | served by the cell | late | dead | garbage | benched | killed | processes | round trip p50 / p99 |
+|---|---|---|---|---|---|---|---|---|
+| gate | 8,097 | 153 | 0 | 0 | 2 | 0 | 1 | 16 / 98 µs |
+| amp | 8,109 | 116 | 1 | 0 | 2 | 0 | 2 | 344 / 701 µs |
+| cab | 7,779 | 96 | 0 | 0 | 3 | 1 | 2 | 25 / 143 µs |
+| delay | 8,513 | 112 | 0 | 0 | 1 | 0 | 1 | 3 / 175 µs |
+| reverb | 7,782 | 88 | 0 | 5 | 3 | 0 | 1 | 6 / 85 µs |
+
+Faults: amp kill at 3.0 s, cab hang at 7.0 s, reverb garbage at 9.5 s.
+
+**qnx-qemu-clean-run** (no faults): 9,000 blocks = 12.0 s, **0 silent blocks**, 0 samples scrubbed. Spine time per block p50 502 µs, p99 22801 µs (block period 1,333 µs); block start delay p50 97 µs, p99 21477 µs.
+
+| cell | served by the cell | late | dead | garbage | benched | killed | processes | round trip p50 / p99 |
+|---|---|---|---|---|---|---|---|---|
+| gate | 8,565 | 60 | 0 | 0 | 1 | 0 | 1 | 15 / 75 µs |
+| amp | 8,578 | 47 | 0 | 0 | 1 | 0 | 1 | 331 / 645 µs |
+| cab | 8,576 | 49 | 0 | 0 | 1 | 0 | 1 | 25 / 114 µs |
+| delay | 8,581 | 44 | 0 | 0 | 1 | 0 | 1 | 3 / 56 µs |
+| reverb | 8,587 | 38 | 0 | 0 | 1 | 0 | 1 | 6 / 67 µs |
+<!-- results:end -->
+
+## Run it
+
+You need the free QNX Everywhere licence (QNX SDP 8.0) and a Linux host or WSL2 with KVM.
+
+```sh
+source ~/qnx800/qnxsdp-env.sh
+cmake -S . -B build/qnx-x86_64 -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/qnx-x86_64.cmake && cmake --build build/qnx-x86_64
+scripts/make-image.sh ~/stompcell-image build/qnx-x86_64      # mkqnximage + Stompcell + 10 kHz tick
+scripts/qemu-run.sh ~/stompcell-image                          # boots into the engine; ssh -p 2222 root@localhost
+```
+
+Then open `http://localhost:8080/board` for the board, or reproduce the fault run:
+
+```sh
+ssh -p 2222 root@localhost
+cd /data/stompcell && LD_LIBRARY_PATH=lib bin/stompcell-spine --render assets/di/riff-clean.wav run.wav \
+   --preset assets/presets/crunch.preset --assets assets --cell bin/stompcell-cell \
+   --fault amp:kill@3.0 --fault cab:hang@7.0 --fault reverb:garbage@9.5-10.0 --report run.json --trace run.csv
+```
+
+Host build and tests (no QNX needed): `cmake -S . -B build/host && cmake --build build/host && ctest --test-dir build/host`. The same 27 tests run on the QNX target (`/data/stompcell/tests`).
+
+## Repository
+
+| Path | What |
+|---|---|
+| `dsp/` | neural amp wrapper (NAM A2), gate, partitioned FFT convolution, delay, reverb, output safety |
+| `core/` | stage health state machine, the conductor, presets, chain assembly, offline render |
+| `qnx/` | spine (real-time thread, admin thread, live/loop/render modes), cells, `stompcell-ctl` resource manager, HTTP bridge, timer probe |
+| `image/`, `scripts/` | image build (mkqnximage, slm, boot tick), QEMU runner, deploy |
+| `assets/` | neural captures, cabinet IRs, DI clips, presets (sources and licences in `assets/SOURCES.md`) |
+| `tests/` | host and target tests |
+| `results/` | recorded QNX runs: report, per-block trace, audio |
+| `web/` | the site and the browser board |
+
+## Honest limits
+
+- Measured in QEMU, not on hardware. The aarch64 build and a Raspberry Pi 5 image are not tested on a board.
+- Capture and cabinet changes are applied when a cell restarts; parameter changes apply between blocks.
+- Live audio input in QEMU is not wired: QNX's Intel HD Audio driver finds the emulated controller but no codec. Loop mode plays a DI file in real time instead, and the output streams to the browser from `/dev/stompcell/pcm`.
+
+## Credits
+
+Neural amp engines and captures: TONE3000 / Neural Amp Modeler (MIT). FFT: kissfft (BSD-3-Clause). Reverb structure after Freeverb by Jezar at Dreampoint (public domain). Details in `third_party/VERSIONS.md` and `assets/SOURCES.md`.
+
+MIT licence.

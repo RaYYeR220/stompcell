@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 300" font-family="Archivo, Helvetica, Arial, sans-serif">
+  <rect width="960" height="300" fill="#0b0d0a"/>
+  <g fill="#c8cbc2" font-size="12">
+    <text x="40" y="44" fill="#8f938a" letter-spacing=".08em">ONE 64-SAMPLE BLOCK · 1.33 MS</text>
+  </g>
+  <!-- signal path through the cells -->
+  <path d="M40 120 H920" stroke="#e9ebe4" stroke-width="1.2" fill="none"/>
+  <g font-size="14" fill="#e9ebe4" text-anchor="middle">
+    <g>
+      <rect x="120" y="96" width="110" height="48" rx="24" fill="#0b0d0a" stroke="#e9ebe4" stroke-width="1.2"/>
+      <text x="175" y="125">gate</text>
+    </g>
+    <g>
+      <rect x="270" y="96" width="150" height="48" rx="24" fill="#0b0d0a" stroke="#ffb020" stroke-width="1.2" stroke-dasharray="3 4"/>
+      <text x="345" y="125" fill="#ffb020">amp · killed</text>
+    </g>
+    <g>
+      <rect x="460" y="96" width="120" height="48" rx="24" fill="#0b0d0a" stroke="#e9ebe4" stroke-width="1.2"/>
+      <text x="520" y="125">cab</text>
+    </g>
+    <g>
+      <rect x="620" y="96" width="110" height="48" rx="24" fill="#0b0d0a" stroke="#e9ebe4" stroke-width="1.2"/>
+      <text x="675" y="125">delay</text>
+    </g>
+    <g>
+      <rect x="770" y="96" width="120" height="48" rx="24" fill="#0b0d0a" stroke="#e9ebe4" stroke-width="1.2"/>
+      <text x="830" y="125">reverb</text>
+    </g>
+  </g>
+  <!-- the spine and its warm copies -->
+  <path d="M40 228 H920" stroke="#5a5e55" stroke-width="1"/>
+  <path d="M255 120 C 270 120, 270 228, 300 228 H 390 C 420 228, 420 120, 440 120" stroke="#ffb020" stroke-width="1.6" fill="none"/>
+  <g font-size="12" fill="#8f938a" text-anchor="middle">
+    <text x="175" y="252">gate</text>
+    <text x="345" y="252" fill="#ffb020">A2-Lite · same capture</text>
+    <text x="520" y="252">FIR · same IR</text>
+    <text x="675" y="252">dry</text>
+    <text x="830" y="252">dry</text>
+  </g>
+  <text x="40" y="216" font-size="12" fill="#8f938a" letter-spacing=".08em">SPINE · WARM COPIES</text>
+  <text x="40" y="286" font-size="12" fill="#8f938a">Each cell is its own QNX process. When one misses its deadline, the spine's copy of the same stage plays that block.</text>
+</svg>
