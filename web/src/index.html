@@ -161,6 +161,12 @@
     <li><h3>Boot into the engine</h3>
       <p><code>slm</code> starts the spine, <code>stompcell-ctl</code> and the HTTP bridge at boot. <code>procnto -C {{k.tickHz}}</code> raises the system tick to {{k.tickKHz}}&nbsp;kHz, finer than one block.</p>
       <div class="at"><a href="{{blob}}/image/slm.custom">image/slm.custom</a><a href="{{blob}}/scripts/make-image.sh">scripts/make-image.sh</a></div></li>
+    <li><h3>Security policy</h3>
+      <p>Every process runs as its own type. The HTTP bridge, the only one on the network, runs as its own user: it can set parameters through <code>stompcell-ctl</code>, but cannot signal a cell, map the engine's memory, reach the spine's channel or become root.</p>
+      <div class="at"><a href="{{blob}}/image/secpol/stompcell.secpol">image/secpol/stompcell.secpol</a><a href="{{blob}}/docs/security.md">docs/security.md</a></div></li>
+    <li><h3>A sound driver</h3>
+      <p>An <code>io-snd</code> driver for virtio-sound, on <code>libpci</code> and its own virtio transport, gives the virtual machine a full-duplex sound card at boot: guitar in, amped guitar out, live.</p>
+      <div class="at"><a href="{{blob}}/drivers/virtio-snd/vsnd_io_snd.c">drivers/virtio-snd/vsnd_io_snd.c</a><a href="{{blob}}/results/qnx-qemu-live">results/qnx-qemu-live</a></div></li>
     <li><h3>Timer probe</h3>
       <p><code>sc-timerprobe</code> measures how late a {{k.periodUs}}&nbsp;µs periodic wake-up and a receive timeout actually fire on the target, before you trust its clock.</p>
       <div class="at"><a href="{{blob}}/qnx/tools/timerprobe.c">qnx/tools/timerprobe.c</a></div></li>
