@@ -52,13 +52,14 @@ int main(int argc, char **argv) {
   int worker_scoid = 0;
   float block[BP_BLOCK], out[BP_BLOCK];
   double phase = 0.0;
-  uint64_t served = 0, carried = 0, late = 0, deaths = 0, worst_rtt = 0;
+  uint64_t served = 0, carried = 0, late = 0, deaths = 0, worst_rtt = 0, worst_wake = 0;
   uint64_t t0 = now_ns() + 10000000ull;
 
   for (uint64_t n = 0;; n++, t0 += BP_PERIOD_NS) {
     struct timespec ts = {(time_t)(t0 / 1000000000ull), (long)(t0 % 1000000000ull)};
     clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, NULL);
     const uint64_t start = now_ns();
+    if (start - t0 > worst_wake) worst_wake = start - t0; /* how late the timer woke us */
     for (int i = 0; i < BP_BLOCK; i++, phase += 2.0 * 3.14159265 * 220.0 / 48000.0)
       block[i] = 0.5f * (float)sin(phase);
 
@@ -109,11 +110,12 @@ int main(int argc, char **argv) {
     }
 
     if (n % 750 == 749) { /* about once a second */
-      printf("served %5llu  carried %5llu  late %3llu  worker deaths %llu  worst round trip %llu us\n",
+      printf("served %4llu  carried %4llu  late %3llu  deaths %llu  worst round trip %4llu us  worst wake-up %4llu us\n",
              (unsigned long long)served, (unsigned long long)carried, (unsigned long long)late,
-             (unsigned long long)deaths, (unsigned long long)(worst_rtt / 1000));
+             (unsigned long long)deaths, (unsigned long long)(worst_rtt / 1000),
+             (unsigned long long)(worst_wake / 1000));
       fflush(stdout);
-      served = carried = late = worst_rtt = 0;
+      served = carried = late = worst_rtt = worst_wake = 0;
     }
   }
 }
