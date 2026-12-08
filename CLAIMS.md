@@ -16,6 +16,7 @@ Tiers: **REPRODUCIBLE** = a command in this repository reproduces it · **RECORD
 | The same 31 tests pass on the host and on the QNX target | REPRODUCIBLE | `ctest`; `/data/stompcell/tests/test_*` on the target |
 | Timings in `results/` (spine time, round trips, late blocks) | RECORDED | `trace.csv`; QNX 8.0 in QEMU with KVM, Windows 11 + WSL2 host; our software only |
 | The default 1 ms tick rounds timers to 1 ms on this target; 10 kHz gives 100 µs | REPRODUCIBLE | `qnx/tools/timerprobe.c` (`sc-timerprobe`) |
+| Under the security policy the bridge cannot signal a cell, map the engine's shared memory, connect to the spine's channel or become root, while Stompcell runs normally | REPRODUCIBLE | `scripts/make-image.sh --secpol secure`; commands and their outputs in `docs/security.md` |
 | DigiTech's JamMan pedals ran QNX Neutrino | CITED | QNX press release, 12 Aug 2010: http://www.qnx.com/news/pr_4305_4.html |
 | Stompcell has been run on real hardware (Raspberry Pi 5 or other) | NOT CLAIMED | aarch64 toolchain file only |
 | Any comparison of QNX's performance with another operating system | NOT CLAIMED | — |

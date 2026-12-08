@@ -10,7 +10,7 @@ Category: **Robotics & Medical** ("real-time applications where timing, safety, 
 | **Design: a complete product, not a proof of concept** | boots into the engine; parameters and fault injection as files (`/dev/stompcell`); HTTP bridge (`qnx/bridge`); browser board with live and replay modes and a landing site (`web/`); presets and 7 neural captures (`assets/`) |
 | **Potential impact: a real problem in a QNX market, and why an RTOS** | README intro and *How it works*; the site's *Why a real-time OS* section; QNX has shipped in guitar pedals before (DigiTech JamMan, `CLAIMS.md`) |
 | **Innovation & AI creativity** | the neural amp (NAM A2) runs inside a hard per-block deadline, with a smaller network of the same capture as its in-spine fallback ("degrade, don't drop"); `core/conductor.c`, `core/stages.c` |
-| **Bonus: QNX-specific technologies** | message passing, pulses, `_NTO_CHF_FIXED_PRIORITY`, `SCHED_SPORADIC`, run masks, resource manager, slm, `procnto -C`, timer tolerance (`qnx/`, `image/`) |
+| **Bonus: QNX-specific technologies** | message passing, pulses, `_NTO_CHF_FIXED_PRIORITY`, `SCHED_SPORADIC`, run masks, resource manager, slm, `procnto -C`, timer tolerance, security policies with a type per process (`qnx/`, `image/`, `image/secpol/`, `docs/security.md`) |
 | **Bonus: codelab** | `codelab/pass-an-audio-block-between-processes.md` with `codelab/blockpass/` |
 | **Video under 3 minutes, on YouTube** | linked in the submission |
 | **Open-source licence visible** | `LICENSE` (MIT) |
