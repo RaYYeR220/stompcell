@@ -26,6 +26,11 @@ static uint64_t now_ns(void) {
   return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
 }
 
+static int cmp_u32(const void *a, const void *b) {
+  const uint32_t x = *(const uint32_t *)a, y = *(const uint32_t *)b;
+  return (x > y) - (x < y);
+}
+
 int main(int argc, char **argv) {
   const uint64_t deadline_ns = (argc > 1 ? strtoull(argv[1], NULL, 10) : 300) * 1000ull;
 
@@ -53,6 +58,7 @@ int main(int argc, char **argv) {
   float block[BP_BLOCK], out[BP_BLOCK];
   double phase = 0.0;
   uint64_t served = 0, carried = 0, late = 0, deaths = 0, worst_rtt = 0, worst_wake = 0;
+  static uint32_t wake_us[750]; /* this second's wake-up delays, for the median */
   uint64_t t0 = now_ns() + 10000000ull;
 
   for (uint64_t n = 0;; n++, t0 += BP_PERIOD_NS) {
@@ -60,6 +66,7 @@ int main(int argc, char **argv) {
     clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, NULL);
     const uint64_t start = now_ns();
     if (start - t0 > worst_wake) worst_wake = start - t0; /* how late the timer woke us */
+    wake_us[n % 750] = (uint32_t)((start - t0) / 1000);
     for (int i = 0; i < BP_BLOCK; i++, phase += 2.0 * 3.14159265 * 220.0 / 48000.0)
       block[i] = 0.5f * (float)sin(phase);
 
@@ -110,9 +117,10 @@ int main(int argc, char **argv) {
     }
 
     if (n % 750 == 749) { /* about once a second */
-      printf("served %4llu  carried %4llu  late %3llu  deaths %llu  worst round trip %4llu us  worst wake-up %4llu us\n",
+      qsort(wake_us, 750, sizeof(wake_us[0]), cmp_u32);
+      printf("served %4llu  carried %4llu  late %3llu  deaths %llu  worst round trip %4llu us  wake-up median %4u us, worst %5llu us\n",
              (unsigned long long)served, (unsigned long long)carried, (unsigned long long)late,
-             (unsigned long long)deaths, (unsigned long long)(worst_rtt / 1000),
+             (unsigned long long)deaths, (unsigned long long)(worst_rtt / 1000), wake_us[375],
              (unsigned long long)(worst_wake / 1000));
       fflush(stdout);
       served = carried = late = worst_rtt = worst_wake = 0;
